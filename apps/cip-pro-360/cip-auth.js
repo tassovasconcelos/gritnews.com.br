@@ -99,7 +99,7 @@ async function enter(){
   }
   if(!startClock()){await closeSession("Sessão encerrada por tempo de uso ou inatividade. Entre novamente.");return;}
   lastAccessCheck=Date.now();
-  const allowedRoutes=[...(companies.size?["acoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["consumo"]:[]),"torre","inicio","solucoes","preferencias","cronograma","doquita","quartel","escola","processos","mensageiro","concorrentes","radar-mercado",...(profile.role==="superadm"?["integracoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["procfit","apresentacao"]:[]),...[...companies].flatMap(x=>routes[x]||[])];
+  const allowedRoutes=[...(companies.size?["acoes","ideias"]:[]),...(["superadm","diretoria"].includes(profile.role)?["consumo"]:[]),"torre","inicio","solucoes","preferencias","cronograma","doquita","quartel","escola","processos","mensageiro","concorrentes","radar-mercado",...(profile.role==="superadm"?["integracoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["procfit","apresentacao"]:[]),...[...companies].flatMap(x=>routes[x]||[])];
   window.cipAuth={email:user.email,role:profile.role,allowedRoutes,companies:[...companies]};
   document.querySelector('[data-presentation-menu]')?.classList.toggle('hide',!PRESENTATION_ROLES.includes(profile.role));
   document.querySelectorAll("[data-route]").forEach(b=>b.classList.toggle("hide",!allowedRoutes.includes(b.dataset.route)));
@@ -368,6 +368,11 @@ window.cipLoadPage=(page)=>{
   if(!document.querySelector('link[data-cip-ops-style]')){const style=document.createElement('link');style.rel='stylesheet';style.href='./ops-consumption.css';style.dataset.cipOpsStyle='';document.head.append(style);}
   import('./ops-consumption-ui.mjs').then(mod=>{if(user?.id!==actor||!pending?.isConnected||!window.cipAuth?.allowedRoutes?.includes(page))return;host.innerHTML=mod.consumptionFrame();mod.mountConsumption({db:supabase,user,companies:[...companies],onDispose:fn=>{const previous=disposeSquad;disposeSquad=()=>{previous();fn();};}});}).catch(()=>{if(pending?.isConnected)pending.textContent='Centro de consumo indisponível. Refaça o acesso.';});
  }
+
+ if(['inicio','varejo','b2b'].includes(page)&&companies.size){
+  const link=document.createElement('button');link.className='btn secondary';link.type='button';link.dataset.route='ideias';link.textContent='Central de Ideias e Reconhecimento';document.getElementById('content').prepend(link);
+ }
+ if(page==='ideias'&&companies.size)void mountTeamIdeas(document.getElementById('content'),user.id,[...companies].filter(x=>[V,B].includes(x)));
  if(page==='acoes'&&window.cipAuth?.allowedRoutes?.includes(page)){
   const host=document.getElementById('content'),pending=host?.querySelector('[data-command-loading]'),actor=user?.id;
   if(!document.querySelector('link[data-cip-command-style]')){const style=document.createElement('link');style.rel='stylesheet';style.href='./command-center.css';style.dataset.cipCommandStyle='';document.head.append(style);}
@@ -412,3 +417,58 @@ window.cipLoadPage=(page)=>{
 window.addEventListener("cip:navigate",e=>window.cipLoadPage(e.detail.page));
 supabase.auth.onAuthStateChange((_event,session)=>{if(!session && user)toLogin();});
 await verify();
+
+
+async function mountTeamIdeas(host,actor,scope){
+ const root=document.createElement('section');root.className='card';host.replaceChildren(root);
+ root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><p role="status"></p><div data-ideas></div>';
+ const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
+ const company=form.elements.namedItem('company');
+ for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
+ const active=()=>root.isConnected&&user?.id===actor;
+ const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
+ const next={recebida:'em_analise',em_analise:'validada',validada:'implantada'};
+ let loading=0;
+ const el=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
+ async function draw(){
+  const tick=++loading;
+  const result=await supabase.from('cip_team_ideas').select('*').eq('company',company.value).order('created_at',{ascending:false}).limit(100);
+  if(!active()||tick!==loading)return;
+  list.replaceChildren();
+  if(result.error){list.append(el('p','Contribuições indisponíveis.'));return;}
+  const rows=result.data||[];
+  const mine=rows.filter(row=>row.author===actor);
+  const points=mine.reduce((sum,row)=>sum+({validada:3,implantada:8}[row.stage]||0),0);
+  list.append(el('h2','Participação e reconhecimento'),el('p','Seus pontos nas últimas 100 contribuições da operação: '+points+'. Uma contribuição validada vale 3 pontos. Uma implantação vale 8 pontos no total.'));
+  if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
+  for(const item of rows){
+   const entry=el('article','');entry.className='card';
+   entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description));
+   if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
+   if(item.author!==actor&&next[item.stage]&&['gestor','diretoria','superadm'].includes(profile?.role)){
+    const review=el('form',''),target=next[item.stage],impact=document.createElement('input'),button=el('button',labels[target]);
+    if(target!=='em_analise'){impact.required=true;impact.minLength=10;impact.maxLength=500;impact.setAttribute('aria-label','Impacto ou evidência da decisão');impact.placeholder='Impacto ou evidência da decisão';review.append(impact);}
+    review.append(button);entry.append(review);
+    review.addEventListener('submit',async event=>{
+     event.preventDefault();button.disabled=true;
+     const result=await supabase.rpc('cip_idea_review',{p_id:item.id,p_stage:target,p_impact:impact.value});
+     if(!active())return;
+     button.disabled=false;status.textContent=result.error?'A revisão exige acesso de gestor da operação e uma etapa válida.':'Revisão registrada.';
+     if(!result.error)void draw();
+    });
+   }
+   list.append(entry);
+  }
+ }
+ company.addEventListener('change',()=>void draw());
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const data=Object.fromEntries(new FormData(form)),button=form.querySelector('button');button.disabled=true;
+  data.title=data.title.trim();data.description=data.description.trim();
+  const result=await supabase.from('cip_team_ideas').insert(data);
+  if(!active())return;
+  button.disabled=false;status.textContent=result.error?'Confira os campos e o acesso à operação.':'Contribuição registrada.';
+  if(!result.error){form.elements.namedItem('title').value='';form.elements.namedItem('description').value='';void draw();}
+ });
+ await draw();
+}
