@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
       return Response.json({mode, product, partial: data.partial, matched: data.matched});
     }
     if (mode !== 'pncp') return Response.json({error: 'invalid_mode'}, {status: 400});
-    const state = await db.from('cip_iris_scan_state').select('next_page,horizon').eq('source', 'pncp').maybeSingle();
+    const state = await db.from('cip_iris_scan_state').select('next_page,horizon,coverage').eq('source', 'pncp').maybeSingle();
     if (state.error) throw Error('state_unavailable');
     const today = iso(now);
     const horizon = state.data?.horizon && state.data.horizon >= today ? state.data.horizon : iso(offsetDay(now, 30));
@@ -128,7 +128,17 @@ Deno.serve(async (req) => {
       if (saved.error) throw Error('alerts_save_failed');
     }
     const finished = page >= data.totalPaginas;
+    const previous = page === 1 ? null : state.data?.coverage;
+    const coverage = {
+      source, modality: 'Pregão eletrônico', horizon, page, total_pages: data.totalPaginas,
+      reported_total: asNumber(data.totalRegistros), checked_at: now.toISOString(),
+      processes_read: (previous?.processes_read ?? 0) + data.data.length,
+      items_checked: (previous?.items_checked ?? 0) + stats.items_checked,
+      detail_failures: (previous?.detail_failures ?? 0) + stats.detail_failures,
+      measurement_start_page: previous?.measurement_start_page ?? page,
+    };
     const saved = await db.from('cip_iris_scan_state').upsert({
+      coverage,
       source: 'pncp', next_page: finished ? 1 : page + 1,
       horizon: finished ? iso(offsetDay(now, 30)) : horizon, checked_at: now.toISOString(),
     });
