@@ -27,8 +27,6 @@ async function inspectPurchase(row: RecordData, source: string, now: Date, stats
   if (!(Date.parse(deadline) > +now)) return [];
   const description = String(row.objetoCompra ?? '');
   const objectMatches = products.filter(product => productCorrespondence({description}, product).matches);
-  const healthTerms = /\b(?:saude|hospital\w*|medic\w*|ambulator\w*|enferm\w*|cirurg\w*|insumos?|estomi\w*|ostomi\w*|cateter\w*|sondas?|colostomi\w*|curativos?)\b/;
-  if (!objectMatches.length && !healthTerms.test(description.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())) return [];
   const purchase = api + parts[1] + '/compras/' + parts[3] + '/' + Number(parts[2]);
   const itemSource = purchase + '/itens';
   let items: RecordData[] = [];
@@ -109,7 +107,7 @@ Deno.serve(async (req) => {
     const page = horizon === state.data?.horizon ? state.data.next_page : 1;
     const query = new URLSearchParams({dataFinal: horizon.replaceAll('-', ''), codigoModalidadeContratacao: '6', pagina: String(page), tamanhoPagina: '50'});
     const source = 'https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?' + query;
-    const response = await fetch(source, {signal: AbortSignal.timeout(25000), redirect: 'error', headers: {Accept: 'application/json'}});
+    const response = await fetch(source, {signal: AbortSignal.timeout(12000), redirect: 'error', headers: {Accept: 'application/json'}});
     if (!response.ok) throw Error('pncp_unavailable');
     const data = response.status === 204 ? {data: [], totalPaginas: 0} : await response.json();
     if (!Array.isArray(data.data) || !Number.isSafeInteger(data.totalPaginas)) throw Error('pncp_invalid_response');
