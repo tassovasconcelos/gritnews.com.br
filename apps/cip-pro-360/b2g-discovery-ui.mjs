@@ -41,7 +41,10 @@ export function mountDiscovery(root,isAlive,onDispose,{db}){
   const open=(opportunities.data||[]).map(r=>{
    const p=r.payload||{},url=/^https:\/\/pncp\.gov\.br\/app\/editais\/\d{14}\/\d{4}\/\d+$/.test(p.url||'')?p.url:null;
    const deadline=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(r.closes_at));
-   return `<li><strong>${esc(r.product)}</strong> · ${esc(p.buyer||'Órgão a conferir')} · ${esc([p.city,p.state].filter(Boolean).join('/'))} · prazo ${esc(deadline)} (Brasília) ${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Abrir edital ↗</a>`:''}</li>`;
+   const items=(Array.isArray(p.items)?p.items:[]).map(item=>`<li>Item ${esc(item.number||'—')} · ${esc(item.description)} · ${esc(item.quantity??'—')} ${esc(item.unit||'')} · estimativa unitária ${money(item.estimated_unit_price)}</li>`);
+   const docs=(Array.isArray(p.documents)?p.documents:[]).filter(x=>/^https:\/\/pncp\.gov\.br\/api\/pncp\/v1\/orgaos\/\d{14}\/compras\/\d{4}\/\d+\/arquivos\/\d+$/.test(x.url||'')).map(x=>`<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title||'Documento oficial')} ↗</a></li>`);
+   const evidence=`<details><summary>${items.length?'Itens oficiais identificados':'Correspondência pelo objeto publicado'}</summary>${items.length?'<ul>'+items.join('')+'</ul>':''}${docs.length?'<p>Documentos publicados</p><ul>'+docs.join('')+'</ul>':''}</details>`;
+   return `<li><strong>${esc(r.product)}</strong> · ${esc(p.buyer||'Órgão a conferir')} · ${esc([p.city,p.state].filter(Boolean).join('/'))} · prazo ${esc(deadline)} (Brasília) ${url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Abrir edital ↗</a>`:''}${evidence}</li>`;
   });
   const latest=new Map();
   for(const row of snapshots.data||[])if(!latest.has(row.product))latest.set(row.product,row);
@@ -49,7 +52,7 @@ export function mountDiscovery(root,isAlive,onDispose,{db}){
    const ranked=summarizeProcirurgica(r.payload?.rows||[]).slice(0,5);
    return `<h4>${esc(r.product)} · ${esc(date(r.day))}</h4><p class="mini">Compras.gov.br · ${r.payload?.partial?'cobertura parcial':'lote consultado'} · ${esc(r.payload?.received??0)} referências percorridas.</p>`+(ranked.length?`<div class="erp-table-scroll"><table><thead><tr><th>Órgão/UF</th><th>Marca e fornecedor</th><th>Quantidade homologada</th><th>Faixa unitária</th><th>Valor</th></tr></thead><tbody>${ranked.map(x=>`<tr><td>${esc(x.buyer)} · ${esc(x.uf)}</td><td>${esc(x.brand)} · ${esc(x.supplier)}</td><td>${esc(x.quantity)} ${esc(x.unit)}</td><td>${money(x.min)} a ${money(x.max)}</td><td>${money(x.value)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Nenhum item com homologação e descrição oficial conciliadas nesta coleta.</p>');
   });
-  panel.innerHTML=`<h4>Pregões encontrados pela Íris</h4><p class="mini">PNCP · seleção pelo objeto publicado. Confira os anexos e o portal de disputa antes de preparar a proposta.</p>${opportunities.error?'<p>Consulta de alertas indisponível.</p>':open.length?'<ul>'+open.join('')+'</ul>':'<p>Nenhuma oportunidade em aberto registrada pela coleta até agora.</p>'}<h4>Coleta diária · últimos 12 meses</h4>${snapshots.error?'<p>Consulta de mercado indisponível.</p>':market.length?market.join(''):'<p>Aguardando a primeira coleta registrada.</p>'}`;
+  panel.innerHTML=`<h4>Pregões encontrados pela Íris</h4><p class="mini">PNCP · evidência por item oficial ou objeto publicado. Confira os anexos e o portal de disputa antes de preparar a proposta.</p>${opportunities.error?'<p>Consulta de alertas indisponível.</p>':open.length?'<ul>'+open.join('')+'</ul>':'<p>Nenhuma oportunidade em aberto registrada pela coleta até agora.</p>'}<h4>Coleta diária · últimos 12 meses</h4>${snapshots.error?'<p>Consulta de mercado indisponível.</p>':market.length?market.join(''):'<p>Aguardando a primeira coleta registrada.</p>'}`;
  }
  void loadMonitor();
  const filters=()=>({supplier:$('supplier').value.replace(/\D/g,''),product:$('product').value.trim(),brand:$('brand').value.trim(),state:$('state').value,sphere:$('sphere').value,start:$('start').value,end:$('end').value});
