@@ -1,5 +1,5 @@
 import {abcWorkbenchFrame,mountAbcWorkbench} from './tower-abc-ui.mjs';
-import {mountLiveOffice,officePeople,portrait} from './tower-live-office.mjs';
+import {mountLiveOffice} from './tower-live-office.mjs';
 import {TOWER_AGENTS,TOWER_SOURCE_TABLES,TOWER_ACTION_STATUSES,ABC_REFERENCE,towerMetrics,sanitizeCsv,agentById,towerAgentCycleInsight,towerHandoff,towerGuardianBrief,OFFICE_SCENARIO} from './tower-engine.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const companyNames={shopping_prohospital:'Shopping Prohospital',distribuidora_prohospital:'Distribuidora Prohospital'};
@@ -11,19 +11,25 @@ export function towerFrame(){
  return `<div id="cipTower" class="ct">
  <header class="ct-head"><div class="ct-logo"><img src="./logo-grupo-prohospital.jpg" alt="Logo oficial Grupo Prohospital"><div><strong>CIP<span>360</span></strong><small>Torre de Comando Prohospital · Inteligência comercial</small></div></div><div class="ct-head-control"><label>Operação <select data-ct-company></select></label><span>SESSÃO AUTENTICADA</span></div></header>
  <div class="ct-banner" role="status">Consultando fontes do CIP...</div>
- <nav class="ct-view-nav" aria-label="Áreas da Torre"><button type="button" data-ct-view="agents" aria-pressed="true">Escritório vivo</button><button type="button" data-ct-view="overview" aria-pressed="false">Visão gerencial</button><button type="button" data-ct-view="pricing" aria-pressed="false">Preços e margem</button></nav>
- <section class="ct-control-desk" aria-label="Prioridades operacionais"><div class="ct-control-head"><div><small>GUARDIAN · CONTROLE EXECUTIVO</small><h2>O que precisa de atenção agora?</h2><p data-ct-guardian-time role="status">Consultando diagnósticos da empresa...</p></div><button type="button" class="ct-small-button" data-ct-go="consumo">Gerenciar incidentes</button></div><div data-ct-guardian></div></section>
- <section data-ct-pane="overview" class="ct-view-pane" hidden>
-  <div class="ct-executive-hero"><div class="ct-hero-content"><small>CIP360 · GESTÃO COMERCIAL</small><h1>Torre de Comando</h1><p>O que precisa de atenção agora?</p><p class="ct-hero-meta" data-ct-summary role="status">Consultando encaminhamentos e alertas...</p><div class="ct-hero-actions"><button type="button" class="ct-hero-primary" data-ct-command>Abrir Central de Ações</button><button type="button" class="ct-hero-secondary" data-ct-agent="doquita">Consultar Doquita 360</button></div></div><div class="ct-hero-portrait" aria-hidden="true">${portrait(officePeople(TOWER_AGENTS).find(p=>p.id==='doquita'))}<span>Doquita 360</span></div></div>
-
+ <nav class="ct-view-nav" aria-label="Áreas da Torre"><button type="button" data-ct-view="overview" aria-pressed="true">Início executivo</button><button type="button" data-ct-view="management" aria-pressed="false">Mesa de gestão</button><button type="button" data-ct-view="agents" aria-pressed="false">Escritório vivo</button><button type="button" data-ct-view="pricing" aria-pressed="false">Preços e margem</button></nav>
+  <section class="ct-kpis" data-ct-metrics aria-label="Indicadores da Torre">Consultando fontes...</section>
+ <section data-ct-pane="overview" class="ct-view-pane">
+  <div class="ct-welcome"><div><h1>Torre de Comando Prohospital</h1><p data-ct-summary role="status">Consultando encaminhamentos e alertas…</p><div class="ct-hero-actions"><button type="button" class="ct-hero-primary" data-ct-command>Abrir Central de Ações</button><button type="button" class="ct-hero-secondary" data-ct-view="management">Abrir mesa de gestão</button></div></div></div>
  </section>
- <section data-ct-pane="agents" class="ct-view-pane">
+ <section data-ct-pane="management" class="ct-view-pane" hidden>
+  <div class="ct-management-intro"><h1>Mesa de gestão</h1><p>Revise as ações por responsável e confira os alertas da operação selecionada.</p><div class="ct-management-shortcuts"><button type="button" class="ct-small-button" data-ct-view="pricing">Preços e margem</button><button type="button" class="ct-small-button" data-ct-go="estoque">Estoque Inteligente</button><button type="button" class="ct-small-button" data-ct-go="radar-mercado">Radar de concorrência</button><button type="button" class="ct-small-button" data-ct-go="caderninho">Caderninho</button><button type="button" class="ct-small-button" data-ct-go="acoes">Aprovações</button></div></div>
+ </section>
+ <section data-ct-pane="agents" class="ct-view-pane" hidden>
  <div class="ct-layout">
-  <section class="ct-office"><div class="ct-office-top"><div><small class="ct-office-eyebrow">INTELIGÊNCIA QUE APROXIMA</small><h1>Torre de Comando <span class="ct-title-brand">Prohospital</span></h1><p>Inteligência comercial, precificação e performance da operação.</p></div><button class="ct-small-button" type="button" data-ct-view="overview">Ver decisões e indicadores</button></div>
-   <div class="ct-office-visual"><div class="ct-office-official"><img src="./logo-grupo-prohospital.jpg" alt="Marca oficial do Grupo Prohospital"></div>
+  <section class="ct-office"><div class="ct-office-top"><div><h1>Escritório Vivo</h1><p>Selecione uma estação para consultar o especialista e acompanhe os registros da Academia.</p></div><button class="ct-small-button" type="button" data-ct-view="overview">Ver decisões e indicadores</button></div>
+   <div class="ct-office-floor"><div class="ct-office-visual"><div class="ct-office-official"><img src="./logo-grupo-prohospital.jpg" alt="Marca oficial do Grupo Prohospital"></div>
      ${TOWER_AGENTS.map(a=>`<button class="ct-agent-hotspot" type="button" data-ct-agent="${esc(a.id)}" title="${esc(a.area)}"><b>${esc(a.icon)}</b><span>${esc(a.name)}</span></button>`).join('')}
      <span class="ct-handoff-marker" data-ct-handoff-marker aria-hidden="true" hidden></span>
-   </div><div class="ct-room-foot"><span data-ct-handoff-status role="status">Encaminhamentos registrados aparecem na visão geral.</span></div>
+   </div><aside class="ct-office-feed" aria-labelledby="ct-office-feed-heading">
+    <header><h2 id="ct-office-feed-heading">Atividade dos agentes</h2><p data-ct-feed-status role="status">Consultando a Academia…</p></header>
+    <ol data-ct-feed-list></ol>
+    <a href="#/escola">Abrir Academia de Inteligência <span aria-hidden="true">→</span></a>
+   </aside></div><div class="ct-room-foot"><span data-ct-handoff-status role="status">Encaminhamentos registrados aparecem na visão geral.</span></div>
    <details class="ct-demo"><summary>Sala de reuniões · colaboração guiada</summary><div class="ct-office-simulation">
     <button type="button" class="ct-small-button" data-ct-simulate aria-pressed="false">Iniciar visita guiada</button>
     <button type="button" class="ct-small-button" data-ct-sim-step hidden>Próxima interação</button>
@@ -33,7 +39,7 @@ export function towerFrame(){
  </div></section>
  <section data-ct-drawer class="ct-agent-drawer" hidden><div class="ct-drawer-bar"><strong>Especialista selecionado</strong><button type="button" class="ct-small-button" data-ct-close-agent>Fechar ×</button></div><aside class="ct-agent-info" data-ct-detail aria-live="polite">Selecione um agente.</aside></section>
  <section data-ct-shared class="ct-view-pane">
-  <section class="ct-kpis" data-ct-metrics aria-label="Indicadores da Torre">Consultando fontes...</section>
+ <section class="ct-control-desk" aria-label="Prioridades operacionais"><div class="ct-control-head"><div><small>GUARDIAN · CONTROLE EXECUTIVO</small><h2>O que precisa de atenção agora?</h2><p data-ct-guardian-time role="status">Consultando diagnósticos da empresa...</p></div><button type="button" class="ct-small-button" data-ct-go="consumo">Gerenciar incidentes</button></div><div data-ct-guardian></div></section>
   <div class="ct-lower">
    <section class="ct-box"><div class="ct-box-head"><div><h2>Ações prioritárias</h2><p>Prioridades e responsáveis nos registros consultados.</p></div><span data-ct-count>—</span></div><div class="ct-task-filter"><label>Mostrar <select data-ct-task-filter><option value="open">Pendentes</option><option value="all">Todos os registros</option></select></label></div><div data-ct-tasks>Consultando...</div></section>
    <section class="ct-box"><div class="ct-box-head"><div><h2>Alertas do radar</h2><p>Estoque e mercado. Confira a origem antes de decidir.</p></div></div><div data-ct-alerts>Consultando...</div></section>
@@ -47,15 +53,16 @@ export function towerFrame(){
 export function mountTower({db,user,companies=[],allowedRoutes=[],onDispose}){
  const root=document.getElementById('cipTower');if(!root)return;
  let active=true,stamp=0,company=companies.includes('shopping_prohospital')?'shopping_prohospital':companies[0],selected='doquita';
- let counts={},tasks=[],stocks=[],offers=[],canWrite=false,loadErrors=[],lastCycle=null,taskSourceReady=false,taskFilter='open',view='agents',guardian=towerGuardianBrief(null,null);
+ let counts={},tasks=[],stocks=[],offers=[],canWrite=false,loadErrors=[],lastCycle=null,taskSourceReady=false,taskFilter='open',view='overview',guardian=towerGuardianBrief(null,null);
  let seenHandoffs, handoffAnimation, simulationTimer, simulationStep=0, simulating=false,officeController;
  const $=sel=>root.querySelector(sel);
  const live=()=>active&&root.isConnected&&window.cipAuth?.email===user.email;
  if(onDispose)onDispose(()=>{active=false;stamp++;stopSimulation();});
  $('[data-ct-company]').innerHTML=companies.map(c=>`<option value="${esc(c)}">${esc(companyNames[c]||c)}</option>`).join('');
  $('[data-ct-company]').value=company;
- const central=$('[data-ct-command]');central.disabled=!allowedRoutes.includes('acoes');$('[data-ct-go="consumo"]').disabled=!allowedRoutes.includes('consumo');
- function showView(next){if(!['overview','agents','pricing'].includes(next))return; if(view==='agents'&&next!=='agents')stopSimulation();view=next;root.querySelectorAll('[data-ct-pane]').forEach(p=>p.hidden=p.dataset.ctPane!==next);root.querySelectorAll('[data-ct-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ctView===next)));$('[data-ct-shared]').hidden=next==='pricing';if(next!=='agents')$('[data-ct-drawer]').hidden=true;officeController?.refreshMotion?.();}
+ $('[data-ct-command]').disabled=!allowedRoutes.includes('acoes');
+ for(const button of root.querySelectorAll('[data-ct-go]'))button.disabled=!allowedRoutes.includes(button.dataset.ctGo);
+ function showView(next){if(!['overview','management','agents','pricing'].includes(next))return; if(view==='agents'&&next!=='agents')stopSimulation();if(view!==next&&next==='agents'){view=next;loadOfficeFeed();}else view=next;root.querySelectorAll('[data-ct-pane]').forEach(p=>p.hidden=p.dataset.ctPane!==next);root.querySelectorAll('.ct-view-nav [data-ct-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ctView===next)));$('[data-ct-shared]').hidden=next==='pricing'||next==='agents';$('[data-ct-metrics]').hidden=next==='pricing'||next==='agents';if(next!=='agents')$('[data-ct-drawer]').hidden=true;officeController?.refreshMotion?.();}
  const unavailable='<div class="ct-none">Nenhuma evidência consultável nesta fonte, ou acesso indisponível.</div>';
  function renderGuardian(){
  const host=$('[data-ct-guardian]'),time=$('[data-ct-guardian-time]');
@@ -177,6 +184,31 @@ export function mountTower({db,user,companies=[],allowedRoutes=[],onDispose}){
   const {count,error}=await db.from(TOWER_SOURCE_TABLES[kind]).select('*',{count:'exact',head:true}).eq('company_id',company);
   return {kind,value:error?null:count,error:error?.message||''};
  }
+ let officeFeedRequest=0;
+ const activityLabels={
+  hermes_context:{waiting_runtime:'Contexto preparado · aguarda Hermes'},
+  hermes_proposal:{review:'Proposta Hermes · em revisão'},
+  material:{done:'Material disponível',review:'Fonte em revisão'},
+  skill:{done:'Habilidade liberada',review:'Habilidade em avaliação'},
+  mission:{action:'Missão em acompanhamento'},
+  incident:{blocked:'Integração requer atenção'}
+ };
+ const officeDate=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ async function loadOfficeFeed(){
+  if(!live()||!company||view!=='agents')return;
+  const request=++officeFeedRequest,scope=company;
+  const {data,error}=await Promise.resolve().then(()=>db.from('cip_academy_flow_items')
+   .select('title,source_kind,state,changed_at').eq('company_id',scope)
+   .neq('state','superseded').gte('changed_at',new Date(Date.now()-86400000).toISOString())
+   .order('changed_at',{ascending:false}).order('id',{ascending:false}).limit(20))
+   .catch(()=>({error:true}));
+  if(!live()||request!==officeFeedRequest||scope!==company)return;
+  const status=$('[data-ct-feed-status]'),list=$('[data-ct-feed-list]');
+  if(error||!Array.isArray(data)){status.textContent='Consulta indisponível. Aguardando nova tentativa.';list.replaceChildren();return;}
+  const recent=data.filter(item=>activityLabels[item.source_kind]?.[item.state]&&Number.isFinite(Date.parse(item.changed_at))).slice(0,6);
+  status.textContent=recent.length?'Últimas 24 h · consultado às '+officeDate.format(new Date()).split(', ').at(-1):'Nenhum registro elegível nas últimas 24 h.';
+  list.innerHTML=recent.map(item=>'<li><span class="ct-office-feed-type">'+esc(activityLabels[item.source_kind][item.state])+'</span><strong>'+esc(item.title)+'</strong><time datetime="'+esc(item.changed_at)+'">'+esc(officeDate.format(new Date(item.changed_at)))+' · Brasília</time></li>').join('');
+ }
  async function load(){
   if(!live()||!company)return;
   const token=++stamp;
@@ -274,6 +306,8 @@ export function mountTower({db,user,companies=[],allowedRoutes=[],onDispose}){
   seenHandoffs=undefined;
   stopSimulation();
   officeController?.setCompany();
+  officeFeedRequest++;$("[data-ct-feed-list]").replaceChildren();$("[data-ct-feed-status]").textContent="Consultando a Academia…";
+  loadOfficeFeed();
   counts={};tasks=[];stocks=[];offers=[];canWrite=false;lastCycle=null;taskSourceReady=false;guardian=towerGuardianBrief(null,null);renderGuardian();renderMetrics();renderAlerts();renderTasks();renderBrief();renderAgent();$('[data-ct-drawer]').hidden=true;
   $('[data-ct-handoff-status]').textContent='Colaboração representativa · consulte os registros para confirmar ações';
   workbench?.setCompany();
@@ -281,6 +315,9 @@ export function mountTower({db,user,companies=[],allowedRoutes=[],onDispose}){
  });
  officeController=mountLiveOffice({root,agents:TOWER_AGENTS,scenes:OFFICE_SCENARIO,onDispose,onSelect:id=>{selected=id;renderAgent();}});
  const workbench=mountAbcWorkbench({root,db,user,companies,getCompany:()=>company,getCanWrite:()=>canWrite,onDispose});
+ const officeFeedPoll=window.setInterval(()=>{if(document.visibilityState==='visible')loadOfficeFeed();},30000);
+ if(onDispose)onDispose(()=>{officeFeedRequest++;window.clearInterval(officeFeedPoll);});
+ showView(window.cipAuth?.role==='gestor'?'management':'overview');
  const poll=window.setInterval(()=>{if(live()&&document.visibilityState==='visible'&&!root.querySelector('.ct-task-edit[open],.ct-new-task[open]')&&!root.contains(document.activeElement?.closest('input,textarea,select')))load();},90000);
  if(onDispose)onDispose(()=>window.clearInterval(poll));
  load();
