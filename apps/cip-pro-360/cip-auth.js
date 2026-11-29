@@ -445,6 +445,22 @@ async function mountTeamIdeas(host,actor,scope){
    const entry=el('article','');entry.className='card';
    entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description));
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
+   const attachment=el('button','Consultar anexo');attachment.type='button';entry.append(attachment);
+   attachment.addEventListener('click',async()=>{
+    attachment.disabled=true;
+    try{
+     const bucket=supabase.storage.from('cip-idea-files');
+     const {data:files,error}=await bucket.list(item.id,{limit:5});
+     if(!active())return;
+     if(error||!files?.length){status.textContent=error?'Não foi possível consultar o anexo.':'Esta contribuição não tem anexo.';return;}
+     for(const file of files){
+      if(!/^(jpg|png|webp|pdf|docx)$/.test(file.name))continue;
+      const result=await bucket.createSignedUrl(item.id+'/'+file.name,60,{download:'ideia-'+item.id+'.'+file.name});
+      if(!active())return;
+      if(!result.error){const link=el('a','Baixar '+file.name.toUpperCase());link.href=result.data.signedUrl;link.rel='noopener';entry.append(link);}
+     }
+    }finally{attachment.disabled=false;}
+   });
    if(item.author!==actor&&next[item.stage]&&['gestor','diretoria','superadm'].includes(profile?.role)){
     const review=el('form',''),target=next[item.stage],impact=document.createElement('input'),button=el('button',labels[target]);
     if(target!=='em_analise'){impact.required=true;impact.minLength=10;impact.maxLength=500;impact.setAttribute('aria-label','Impacto ou evidência da decisão');impact.placeholder='Impacto ou evidência da decisão';review.append(impact);}
