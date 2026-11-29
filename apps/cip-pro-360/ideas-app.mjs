@@ -28,19 +28,55 @@ function restoreDraft(){
  }catch{}
 }
 function clearDraft(){try{if(actor)sessionStorage.removeItem(draftKey());}catch{}}
-function guide(){field('description').placeholder=hints[field('category').value]||hints.ideia;}
+const templates={
+ ideia:['O que observei','Minha proposta','Quem se beneficia'],
+ dica:['Onde a dica se aplica','O que fiz','Qual foi o resultado'],
+ melhoria:['Como funciona hoje','O que eu mudaria','Qual benefício espero'],
+ oportunidade:['Oportunidade identificada','Por que vale avaliar','Primeiro passo possível'],
+};
+function guide(){
+ const description=field('description');
+ const question=hints[field('category').value]||hints.ideia;
+ description.placeholder=question;
+ document.querySelector('#guide-copy').textContent=question;
+ document.querySelector('#idea-count').textContent=description.value.length+' de '+description.maxLength+' caracteres';
+ document.querySelector('#apply-template').disabled=!!pending;
+}
+document.querySelector('#apply-template').addEventListener('click',()=>{
+ const description=field('description');
+ const sections=templates[field('category').value]||templates.ideia;
+ const addition=sections.filter(section=>!description.value.includes(section+':')).map(section=>section+': ').join('\n\n');
+ if(!addition){description.focus();return;}
+ const prefix=description.value.trimEnd();
+ const merged=prefix?prefix+'\n\n'+addition:addition;
+ if(merged.length>description.maxLength){status.textContent='Não há espaço para adicionar o roteiro. Seu texto foi preservado.';return;}
+ description.value=merged;description.focus();
+ description.setSelectionRange(merged.length-addition.length+sections.find(section=>addition.startsWith(section)).length+2,merged.length-addition.length+sections.find(section=>addition.startsWith(section)).length+2);
+ guide();saveDraft();
+});
 idea.addEventListener('input',()=>{guide();saveDraft();});
+const search=document.querySelector('#history-search'), stage=document.querySelector('#history-stage'), historyCount=document.querySelector('#history-count');
+let historyRows=[];
+const normalize=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+function renderHistory(){
+ const list=history.querySelector('ul'),term=normalize(search.value.trim());
+ const matches=historyRows.filter(row=>(!stage.value||row.stage===stage.value)&&normalize(row.title+' '+row.id).includes(term));
+ list.replaceChildren();historyCount.textContent=matches.length+' de '+historyRows.length+' contribuições recentes';
+ for(const row of matches){
+  const item=document.createElement('li'),title=document.createElement('strong'),step=document.createElement('p'),protocol=document.createElement('small');
+  title.textContent=row.title;step.textContent=labels[row.stage]||row.stage;protocol.textContent='Protocolo '+row.id;
+  item.append(title,step);
+  if(row.impact){const note=document.createElement('p');note.textContent='Devolutiva: '+row.impact;item.append(note);}
+  item.append(protocol);list.append(item);
+ }
+}
+search.addEventListener('input',renderHistory);stage.addEventListener('change',renderHistory);
 async function loadHistory(){
  const owner=actor;
  const {data,error}=await db.from('cip_team_ideas').select('id,title,stage,impact').eq('author',owner).order('created_at',{ascending:false}).limit(20);
  if(owner!==actor)return;
- const list=history.querySelector('ul');
- list.replaceChildren();
- for(const row of error?[{title:'Histórico indisponível no momento.'}]:data?.length?data:[{title:'Você ainda não enviou contribuições.'}]){
-  const item=document.createElement('li');
-  item.textContent=[row.title,labels[row.stage],row.impact,row.id?'Protocolo '+row.id:null].filter(Boolean).join(' · ');
-  list.append(item);
- }
+ historyRows=data||[];renderHistory();
+ if(error)historyCount.textContent='Histórico indisponível no momento.';
 }
 addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;install.textContent='Instalar app';});
 addEventListener('appinstalled',()=>{install.hidden=true;help.hidden=true;installPrompt=null;});
@@ -74,7 +110,7 @@ login.addEventListener('submit',async e=>{
   login.reset();await open();
  }finally{button.disabled=false;}
 });
-logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();pending=null;idea.reset();await open();});
+logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();pending=null;historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
 idea.addEventListener('submit',async e=>{
  e.preventDefault();const button=idea.querySelector('button');
  const {company,category,title,description,file}=Object.fromEntries(new FormData(idea));
@@ -88,7 +124,7 @@ idea.addEventListener('submit',async e=>{
   if(!pending){
    const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim(),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
    if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
-   pending=data.id;saveDraft();
+   pending=data.id;guide();saveDraft();
   }
   if(hasFile){
    const {error}=await db.storage.from('cip-idea-files').upload(pending+'/'+formats[file.type],file,{contentType:file.type});
