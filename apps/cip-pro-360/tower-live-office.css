@@ -341,3 +341,17 @@
 .ct .ct-management-intro p{color:#40576c;margin:0 0 14px}
 .ct .ct-management-shortcuts{display:flex;flex-wrap:wrap;gap:8px}
 .ct .ct-view-nav button:focus-visible,.ct .ct-management-shortcuts button:focus-visible{outline:2px solid #006a80;outline-offset:2px}
+
+.ct .ct-kpis[hidden],.ct [data-ct-shared][hidden]{display:none}
+.ct .ct-welcome{min-height:clamp(210px,26vw,330px);background-position:center,center 52%;box-shadow:0 10px 28px #11283b18}
+.ct .ct-welcome p{max-width:42ch}
+.ct .ct-welcome .ct-hero-actions{flex-wrap:wrap}
+.ct .ct-view-nav{position:static;display:flex;flex-wrap:wrap;gap:8px}
+.ct .ct-kpis{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.ct .ct-kpi{background:#fff;border-color:#dbe4ec;padding:14px;min-width:0}
+.ct .ct-kpi strong{font-variant-numeric:tabular-nums;color:#142a40}
+.ct .ct-kpi span{color:#526579}
+.ct [data-ct-shared]{display:grid;gap:16px}
+.ct .ct-management-intro{border-left-color:#b31726;box-shadow:0 4px 18px #142a400b}
+.ct .ct-management-shortcuts button{min-height:40px}
+@media(max-width:640px){.ct .ct-welcome{background-position:center,65% center}.ct .ct-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ct .ct-kpi{padding:10px}}
