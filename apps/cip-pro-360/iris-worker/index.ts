@@ -6,6 +6,75 @@ const products = ['bolsa para colostomia', 'cateter uretral hidrofílico'];
 const offsetDay = (now: Date, days: number) => new Date(+now + days * 86400000);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+type RecordData = Record<string, any>;
+const api = 'https://pncp.gov.br/api/pncp/v1/orgaos/';
+const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
+const officialList = async (url: string) => {
+  const response = await fetch(url, {signal: AbortSignal.timeout(4500), redirect: 'error', headers: {Accept: 'application/json'}});
+  if (response.status === 204) return [];
+  if (!response.ok) throw Error('pncp_detail_unavailable');
+  const data = await response.json();
+  if (!Array.isArray(data)) throw Error('pncp_invalid_detail');
+  return data;
+};
+
+async function inspectPurchase(row: RecordData, source: string, now: Date, stats: {items_checked: number; detail_failures: number; documents_checked: number}) {
+  const id = String(row.numeroControlePNCP ?? '');
+  const parts = /^(\d{14})-1-(\d+)\/(\d{4})$/.exec(id);
+  const closesAt = String(row.dataEncerramentoProposta ?? '');
+  if (!parts || !/^\d{4}-\d{2}-\d{2}T/.test(closesAt)) return [];
+  const deadline = /Z$|[+-]\d\d:\d\d$/.test(closesAt) ? closesAt : closesAt + '-03:00';
+  if (!(Date.parse(deadline) > +now)) return [];
+  const description = String(row.objetoCompra ?? '');
+  const objectMatches = products.filter(product => productCorrespondence({description}, product).matches);
+  const healthTerms = /\b(?:saude|hospital\w*|medic\w*|ambulator\w*|enferm\w*|cirurg\w*|insumos?|estomi\w*|ostomi\w*|cateter\w*|sondas?|colostomi\w*|curativos?)\b/;
+  if (!objectMatches.length && !healthTerms.test(description.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())) return [];
+  const purchase = api + parts[1] + '/compras/' + parts[3] + '/' + Number(parts[2]);
+  const itemSource = purchase + '/itens';
+  let items: RecordData[] = [];
+  let itemStatus = 'checked';
+  try {
+    items = await officialList(itemSource);
+    stats.items_checked++;
+  } catch {
+    itemStatus = 'unavailable';
+    stats.detail_failures++;
+  }
+  const matches = products.map(product => ({product, items: items.filter(item => productCorrespondence({description: String(item.descricao ?? '')}, product).matches)}))
+    .filter(match => match.items.length || objectMatches.includes(match.product));
+  if (!matches.length) return [];
+  const documentsSource = purchase + '/arquivos';
+  let documents: RecordData[] = [];
+  let documentStatus = 'listed';
+  try {
+    documents = (await officialList(documentsSource)).slice(0, 25).map(document => ({
+      title: String(document.titulo ?? '').slice(0, 250),
+      type: document.tipoDocumentoNome ?? null,
+      published_at: document.dataPublicacaoPncp ?? null,
+      url: Number.isSafeInteger(document.sequencialDocumento) ? documentsSource + '/' + document.sequencialDocumento : null,
+    }));
+    stats.documents_checked++;
+  } catch {
+    documentStatus = 'unavailable';
+    stats.detail_failures++;
+  }
+  return matches.map(match => ({
+    control_id: id, product: match.product, closes_at: deadline, payload: {
+      description, source, url: `https://pncp.gov.br/app/editais/${parts[1]}/${parts[3]}/${Number(parts[2])}`,
+      opening_at: row.dataAberturaProposta ?? null, buyer: row.orgaoEntidade?.razaoSocial ?? null,
+      city: row.unidadeOrgao?.municipioNome ?? null, state: row.unidadeOrgao?.ufSigla ?? null,
+      item_status: itemStatus, item_source: itemSource, documents_status: documentStatus, documents,
+      evidence_level: match.items.length ? 'official_item' : 'published_object',
+      items: match.items.slice(0, 30).map(item => ({
+        number: item.numeroItem ?? null, description: String(item.descricao ?? '').slice(0, 1500),
+        quantity: asNumber(item.quantidade), unit: item.unidadeMedida ?? null,
+        estimated_unit_price: asNumber(item.valorUnitarioEstimado),
+      })),
+      checked_at: now.toISOString(),
+    },
+  }));
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response(null, {status: 405});
   const token = req.headers.get('x-iris-token');
@@ -44,23 +113,17 @@ Deno.serve(async (req) => {
     if (!response.ok) throw Error('pncp_unavailable');
     const data = response.status === 204 ? {data: [], totalPaginas: 0} : await response.json();
     if (!Array.isArray(data.data) || !Number.isSafeInteger(data.totalPaginas)) throw Error('pncp_invalid_response');
-    const alerts = data.data.flatMap((row: Record<string, any>) => {
-      const id = String(row.numeroControlePNCP ?? '');
-      const parts = /^(\d{14})-1-(\d+)\/(\d{4})$/.exec(id);
-      const closesAt = String(row.dataEncerramentoProposta ?? '');
-      if (!parts || !/^\d{4}-\d{2}-\d{2}T/.test(closesAt)) return [];
-      const deadline = /Z$|[+-]\d\d:\d\d$/.test(closesAt) ? closesAt : closesAt + '-03:00';
-      if (!(Date.parse(deadline) > +now)) return [];
-      const description = String(row.objetoCompra ?? '');
-      return products.filter(product => productCorrespondence({description}, product).matches).map(product => ({
-        control_id: id, product, closes_at: deadline, payload: {
-          description, source, url: `https://pncp.gov.br/app/editais/${parts[1]}/${parts[3]}/${Number(parts[2])}`,
-          opening_at: row.dataAberturaProposta ?? null, buyer: row.orgaoEntidade?.razaoSocial ?? null,
-          city: row.unidadeOrgao?.municipioNome ?? null, state: row.unidadeOrgao?.ufSigla ?? null,
-          checked_at: now.toISOString(),
-        },
-      }));
-    });
+
+    const stats = {items_checked: 0, detail_failures: 0, documents_checked: 0};
+    const alerts: Awaited<ReturnType<typeof inspectPurchase>> = [];
+    let cursor = 0;
+    await Promise.all(Array.from({length: Math.min(10, data.data.length)}, async () => {
+      while (cursor < data.data.length) {
+        const row = data.data[cursor++];
+        alerts.push(...await inspectPurchase(row, source, now, stats));
+      }
+    }));
+
     if (alerts.length) {
       const rows = [...new Map(alerts.map(row => [JSON.stringify([row.control_id, row.product]), row])).values()];
       const saved = await db.from('cip_iris_opportunities').upsert(rows);
@@ -72,7 +135,7 @@ Deno.serve(async (req) => {
       horizon: finished ? iso(offsetDay(now, 30)) : horizon, checked_at: now.toISOString(),
     });
     if (saved.error) throw Error('checkpoint_save_failed');
-    return Response.json({mode, page, total_pages: data.totalPaginas, alerts: alerts.length});
+    return Response.json({mode, page, total_pages: data.totalPaginas, alerts: alerts.length, ...stats});
   } catch (error) {
     console.error('iris_worker', error instanceof Error ? error.message : 'unknown_error');
     return Response.json({error: 'collection_failed'}, {status: 502});
