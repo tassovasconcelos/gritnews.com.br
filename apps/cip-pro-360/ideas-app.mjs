@@ -34,7 +34,7 @@ idea.addEventListener('submit',async e=>{
  button.disabled=true;
  try{
   if(!pending){
-   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim(),description:description.trim()||'Contribuição enviada por anexo.'}).select('id').single();
+   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim(),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
    if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
    pending=data.id;
   }
