@@ -3,17 +3,67 @@ const db=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable
 const login=document.querySelector('#login'), idea=document.querySelector('#idea'), status=document.querySelector('#status'), logout=document.querySelector('#logout');
 const operations={shopping_prohospital:'Varejo · Shopping Prohospital',distribuidora_prohospital:'Atacado · Distribuidora Prohospital'};
 const formats={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
-let pending=null;
+let pending=null, actor=null, installPrompt=null;
+const install=document.querySelector('#install'), help=document.querySelector('#install-help'), history=document.querySelector('#history');
+const fields=['company','category','title','description'];
+const field=name=>idea.elements.namedItem(name);
+const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
+const hints={ideia:'Que problema observou? Qual é sua proposta?',dica:'Qual dica já funcionou e em que situação ela ajuda?',melhoria:'O que poderia mudar? Qual seria o benefício para o time?',oportunidade:'Qual oportunidade você identificou e qual pode ser o primeiro passo?'};
+const draftKey=()=> 'cip-ideas-draft:'+actor;
+function saveDraft(){
+ if(!actor||idea.hidden)return;
+ try{
+  sessionStorage.setItem(draftKey(),JSON.stringify({pending,fields:Object.fromEntries(fields.map(name=>[name,field(name).value]))}));
+ }catch{}
+}
+function restoreDraft(){
+ try{
+  const draft=JSON.parse(sessionStorage.getItem(draftKey())||'null');
+  if(!draft)return;
+  for(const name of fields){
+   const element=field(name),value=draft.fields?.[name];
+   if(typeof value==='string'&&(!element.options||Array.from(element.options).some(option=>option.value===value)))element.value=value;
+  }
+  if(/^[0-9a-f-]{36}$/.test(draft.pending||'')){pending=draft.pending;status.textContent='A ideia já foi registrada. Selecione o anexo novamente para concluir.';}
+ }catch{}
+}
+function clearDraft(){try{if(actor)sessionStorage.removeItem(draftKey());}catch{}}
+function guide(){field('description').placeholder=hints[field('category').value]||hints.ideia;}
+idea.addEventListener('input',()=>{guide();saveDraft();});
+async function loadHistory(){
+ const owner=actor;
+ const {data,error}=await db.from('cip_team_ideas').select('id,title,stage,impact').eq('author',owner).order('created_at',{ascending:false}).limit(20);
+ if(owner!==actor)return;
+ const list=history.querySelector('ul');
+ list.replaceChildren();
+ for(const row of error?[{title:'Histórico indisponível no momento.'}]:data?.length?data:[{title:'Você ainda não enviou contribuições.'}]){
+  const item=document.createElement('li');
+  item.textContent=[row.title,labels[row.stage],row.impact,row.id?'Protocolo '+row.id:null].filter(Boolean).join(' · ');
+  list.append(item);
+ }
+}
+addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;install.textContent='Instalar app';});
+addEventListener('appinstalled',()=>{install.hidden=true;help.hidden=true;installPrompt=null;});
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)install.hidden=true;
+install.addEventListener('click',async()=>{
+ if(installPrompt){const prompt=installPrompt;installPrompt=null;install.textContent='Como instalar';await prompt.prompt();return;}
+ help.hidden=false;
+ help.textContent='No iPhone, abra no Safari e use Compartilhar → Adicionar à Tela de Início. No Android, abra no Chrome e use o menu ⋮ → Instalar app ou Adicionar à tela inicial.';
+});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
 async function open(){
  const {data:{session}}=await db.auth.getSession();
- login.hidden=!!session;idea.hidden=true;logout.hidden=!session;
+ actor=session?.user.id??null;
+ login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
  const entries=Object.entries(operations);
  const responses=await Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company})));
  const select=idea.elements.namedItem('company');
  select.replaceChildren(...entries.filter((_,i)=>responses[i].data===true).map(([id,name])=>new Option(name,id)));
  idea.hidden=!select.options.length;
- status.textContent=idea.hidden?'Seu acesso ainda não está habilitado para uma operação. Procure a liderança da sua unidade.':'';
+ status.textContent=responses.every(result=>result.error)?'Conecte-se para verificar seu acesso.':idea.hidden?'Seu acesso ainda não está habilitado para uma operação. Procure a liderança da sua unidade.':'';
+ if(!idea.hidden){restoreDraft();guide();history.hidden=false;void loadHistory();}
 }
 login.addEventListener('submit',async e=>{
  e.preventDefault();const button=login.querySelector('button');button.disabled=true;
@@ -24,11 +74,13 @@ login.addEventListener('submit',async e=>{
   login.reset();await open();
  }finally{button.disabled=false;}
 });
-logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;pending=null;idea.reset();await open();});
+logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();pending=null;idea.reset();await open();});
 idea.addEventListener('submit',async e=>{
  e.preventDefault();const button=idea.querySelector('button');
  const {company,category,title,description,file}=Object.fromEntries(new FormData(idea));
  const hasFile=file.size>0;
+ if(!navigator.onLine){saveDraft();status.textContent='Sem conexão. O texto fica guardado nesta aba para você tentar novamente.';return;}
+ if(pending&&!hasFile){status.textContent='Selecione o anexo da contribuição já registrada.';return;}
  if(!pending&&(title.trim().length<5||description.trim().length<15&&!hasFile)){status.textContent='Digite um título e dê mais detalhes ou inclua um anexo.';return;}
  if(hasFile&&(!formats[file.type]||file.size>10485760)){status.textContent='Escolha uma foto, PDF ou DOCX de até 10 MB.';return;}
  button.disabled=true;
@@ -36,13 +88,13 @@ idea.addEventListener('submit',async e=>{
   if(!pending){
    const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim(),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
    if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
-   pending=data.id;
+   pending=data.id;saveDraft();
   }
   if(hasFile){
    const {error}=await db.storage.from('cip-idea-files').upload(pending+'/'+formats[file.type],file,{contentType:file.type});
    if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pending+'. O anexo falhou. Você pode tentar novamente.';return;}
   }
-  status.textContent='Contribuição registrada. Protocolo '+pending;pending=null;idea.reset();button.textContent='Enviar contribuição';
- }finally{button.disabled=false;}
+  status.textContent='Contribuição registrada. Protocolo '+pending;pending=null;clearDraft();idea.reset();guide();button.textContent='Enviar contribuição';void loadHistory();
+ }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;}
 });
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});

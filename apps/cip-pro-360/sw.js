@@ -2,7 +2,7 @@ const CACHE_PREFIX='cip-app-shell-';
 const RELEASE_ID='__CIP_RELEASE_ID__';
 const CACHE_NAME=CACHE_PREFIX+RELEASE_ID;
 const SHELL=[
- './index.html','./navigation.css','./navigation-ui.mjs','./navigation-data.mjs','./readiness.mjs','./manifest.webmanifest',
+ './index.html','./ideias.html','./ideias.webmanifest','./ideas-app.mjs','./navigation.css','./navigation-ui.mjs','./navigation-data.mjs','./readiness.mjs','./manifest.webmanifest',
  './agents.css','./campaign-planner.css','./cip-auth.js','./supabase-js-2.57.0.mjs',
  './doquita-insights.mjs','./erp-ui.mjs','./stock-reference.mjs','./procfit-status-ui.mjs','./procfit-catalog-ui.mjs','./erp-engine.mjs',
  './pricing-ui.mjs','./pricing-engine.mjs','./pricing-campaign-engine.mjs','./campaign-planner-engine.mjs','./pricing-intelligence.mjs','./shopping-position.mjs','./stock-action-engine.mjs','./stock-actions-ui.mjs',
@@ -28,10 +28,11 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET'||url.origin!==self.location.origin)return;
  if(request.mode==='navigate'){
   const root=new URL('./',self.location).pathname;
-  if(url.pathname!==root&&url.pathname!==root+'index.html')return;
+  const page=url.pathname===root+'ideias.html'?'./ideias.html':'./index.html';
+  if(url.pathname!==root&&url.pathname!==root+'index.html'&&page!=='./ideias.html')return;
   event.respondWith(fetch(request).catch(async()=>{
    const cache=await caches.open(CACHE_NAME);
-   return (await cache.match(new URL('./index.html',self.location)))||Response.error();
+   return (await cache.match(new URL(page,self.location)))||Response.error();
   }));
   return;
  }

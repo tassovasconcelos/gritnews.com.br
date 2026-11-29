@@ -37,7 +37,7 @@ test('mobile navigation exposes at most five destinations and routes are permiss
 test('offline caching is limited to the explicit static app shell',()=>{
  assert.match(sw,/request\.method!=='GET'\|\|url\.origin!==self\.location\.origin/);
  assert.match(sw,/request\.mode==='navigate'/);
- assert.match(sw,/cache\.match\(new URL\('\.\/index\.html',self\.location\)\)/);
+ assert.match(sw,/cache\.match\(new URL\(page,self\.location\)\)/);
  assert.match(sw,/if\(!shellPaths\.has\(url\.pathname\)\)return/);
  assert.doesNotMatch(sw,/b2g-snapshot|b2g-catalog|supabase\.co|stock_intelligence_rows|localStorage|indexedDB/i);
  assert.ok(sw.includes("'./cip-auth.js'"));
@@ -59,4 +59,13 @@ test('install help and connection notice are available without persisting busine
  assert.match(html,/Sem conexão desde/);
  assert.match(html,/somente a tela que já estava aberta/);
  assert.match(html,/navigator\.serviceWorker\.register\('\.\/sw\.js'/);
+});
+
+test('Ideas has a separate installed identity and offline shell',()=>{
+ const ideas=JSON.parse(read('./ideias.webmanifest'));
+ assert.notEqual(ideas.id,manifest.id);
+ assert.equal(ideas.start_url,'./ideias.html');
+ assert.equal(ideas.display,'standalone');
+ assert.ok(read('./ideias.html').toString().includes('./ideias.webmanifest'));
+ assert.ok(sw.includes("root+'ideias.html'?'./ideias.html':'./index.html'"));
 });
