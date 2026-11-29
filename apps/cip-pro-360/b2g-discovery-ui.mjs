@@ -33,9 +33,10 @@ export function mountDiscovery(root,isAlive,onDispose,{db}){
 
  async function loadMonitor(){
   const panel=$('monitor');
-  const [opportunities,snapshots]=await Promise.all([
+  const [opportunities,snapshots,coverage]=await Promise.all([
    db.from('cip_iris_opportunities').select('control_id,product,closes_at,payload').gt('closes_at',new Date().toISOString()).order('closes_at').limit(15),
    db.from('cip_iris_market_daily').select('product,day,payload').order('day',{ascending:false}).limit(6),
+   db.rpc('cip_iris_coverage'),
   ]);
   if(!isAlive())return;
   const open=(opportunities.data||[]).map(r=>{
@@ -52,7 +53,9 @@ export function mountDiscovery(root,isAlive,onDispose,{db}){
    const ranked=summarizeProcirurgica(r.payload?.rows||[]).slice(0,5);
    return `<h4>${esc(r.product)} · ${esc(date(r.day))}</h4><p class="mini">Compras.gov.br · ${r.payload?.partial?'cobertura parcial':'lote consultado'} · ${esc(r.payload?.received??0)} referências percorridas.</p>`+(ranked.length?`<div class="erp-table-scroll"><table><thead><tr><th>Órgão/UF</th><th>Marca e fornecedor</th><th>Quantidade homologada</th><th>Faixa unitária</th><th>Valor</th></tr></thead><tbody>${ranked.map(x=>`<tr><td>${esc(x.buyer)} · ${esc(x.uf)}</td><td>${esc(x.brand)} · ${esc(x.supplier)}</td><td>${esc(x.quantity)} ${esc(x.unit)}</td><td>${money(x.min)} a ${money(x.max)}</td><td>${money(x.value)}</td></tr>`).join('')}</tbody></table></div>`:'<p>Nenhum item com homologação e descrição oficial conciliadas nesta coleta.</p>');
   });
-  panel.innerHTML=`<h4>Pregões encontrados pela Íris</h4><p class="mini">PNCP · evidência por item oficial ou objeto publicado. Confira os anexos e o portal de disputa antes de preparar a proposta.</p>${opportunities.error?'<p>Consulta de alertas indisponível.</p>':open.length?'<ul>'+open.join('')+'</ul>':'<p>Nenhuma oportunidade em aberto registrada pela coleta até agora.</p>'}<h4>Coleta diária · últimos 12 meses</h4>${snapshots.error?'<p>Consulta de mercado indisponível.</p>':market.length?market.join(''):'<p>Aguardando a primeira coleta registrada.</p>'}`;
+  const c=coverage.data;
+  const coverageLine=c?`<p class="mini">PNCP · pregão eletrônico até ${esc(date(c.horizon))} · página ${esc(c.page)} de ${esc(c.total_pages)} · desde a página ${esc(c.measurement_start_page)}, ${esc(c.processes_read)} processos retornados, ${esc(c.items_checked)} listas de itens consultadas e ${esc(c.detail_failures)} falhas em itens ou documentos.</p>`:'';
+  panel.innerHTML=`${coverageLine}<h4>Pregões encontrados pela Íris</h4><p class="mini">PNCP · evidência por item oficial ou objeto publicado. Confira os anexos e o portal de disputa antes de preparar a proposta.</p>${opportunities.error?'<p>Consulta de alertas indisponível.</p>':open.length?'<ul>'+open.join('')+'</ul>':'<p>Nenhuma oportunidade em aberto registrada pela coleta até agora.</p>'}<h4>Coleta diária · últimos 12 meses</h4>${snapshots.error?'<p>Consulta de mercado indisponível.</p>':market.length?market.join(''):'<p>Aguardando a primeira coleta registrada.</p>'}`;
  }
  void loadMonitor();
  const filters=()=>({supplier:$('supplier').value.replace(/\D/g,''),product:$('product').value.trim(),brand:$('brand').value.trim(),state:$('state').value,sphere:$('sphere').value,start:$('start').value,end:$('end').value});
