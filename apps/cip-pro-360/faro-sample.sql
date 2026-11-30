@@ -22,7 +22,7 @@ with latest as (
  min(url) filter(where period=1) as example_url
  from dedup cross join lateral (
   values ('seller',seller_key,seller_name),('brand',lower(brand),brand)
- ) as dims(dimension,key,label) where key<>'' group by dimension,key
+ ) as dims(dimension,key,label) where key<>'' and key not in ('vendedor não identificado','marca não identificada','marca não informada','vendedor não informado','não identificado','não informada','não informado','desconhecido','desconhecida','n/a','—') group by dimension,key
 ), ranked as (
  select *,row_number() over(partition by dimension order by current_count desc,previous_count desc,key) rank from groups
 )
