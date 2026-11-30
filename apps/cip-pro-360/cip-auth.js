@@ -1,3 +1,4 @@
+import {mountMarketplaceSales} from './marketplace-sales-ui.mjs';
 import {readinessFrame,mountReadiness} from './readiness.mjs';
 import {initNavigation,resetNavigation,navigationChanged,homeFrame,solutionsFrame,preferencesFrame} from './navigation-ui.mjs';
 import {stockActionsFrame,mountStockActions} from './stock-actions-ui.mjs';
@@ -99,7 +100,7 @@ async function enter(){
   }
   if(!startClock()){await closeSession("Sessão encerrada por tempo de uso ou inatividade. Entre novamente.");return;}
   lastAccessCheck=Date.now();
-  const allowedRoutes=[...(companies.size?["acoes","ideias"]:[]),...(["superadm","diretoria"].includes(profile.role)?["consumo"]:[]),"torre","inicio","solucoes","preferencias","cronograma","doquita","quartel","escola","processos","mensageiro","concorrentes","radar-mercado",...(profile.role==="superadm"?["integracoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["procfit","apresentacao"]:[]),...[...companies].flatMap(x=>routes[x]||[])];
+  const allowedRoutes=[...(companies.has(V)?['marketplace-ml']:[]),...(companies.size?["acoes","ideias"]:[]),...(["superadm","diretoria"].includes(profile.role)?["consumo"]:[]),"torre","inicio","solucoes","preferencias","cronograma","doquita","quartel","escola","processos","mensageiro","concorrentes","radar-mercado",...(profile.role==="superadm"?["integracoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["procfit","apresentacao"]:[]),...[...companies].flatMap(x=>routes[x]||[])];
   window.cipAuth={email:user.email,role:profile.role,allowedRoutes,companies:[...companies]};
   document.querySelector('[data-presentation-menu]')?.classList.toggle('hide',!PRESENTATION_ROLES.includes(profile.role));
   document.querySelectorAll("[data-route]").forEach(b=>b.classList.toggle("hide",!allowedRoutes.includes(b.dataset.route)));
@@ -372,6 +373,10 @@ window.cipLoadPage=(page)=>{
  if(['inicio','varejo','b2b'].includes(page)&&companies.size){
   const link=document.createElement('button');link.className='btn secondary';link.type='button';link.dataset.route='ideias';link.textContent='Central de Ideias e Reconhecimento';document.getElementById('content').prepend(link);
  }
+ if(['inicio','varejo','radar-mercado'].includes(page)&&companies.has(V)){
+  const link=document.createElement('button');link.className='btn secondary';link.type='button';link.dataset.route='marketplace-ml';link.textContent='Mercado Livre · Gestão de vendas';document.getElementById('content').prepend(link);
+ }
+ if(page==='marketplace-ml'&&companies.has(V))mountMarketplaceSales(document.getElementById('content'));
  if(page==='ideias'&&companies.size)void mountTeamIdeas(document.getElementById('content'),user.id,[...companies].filter(x=>[V,B].includes(x)));
  if(page==='acoes'&&window.cipAuth?.allowedRoutes?.includes(page)){
   const host=document.getElementById('content'),pending=host?.querySelector('[data-command-loading]'),actor=user?.id;
