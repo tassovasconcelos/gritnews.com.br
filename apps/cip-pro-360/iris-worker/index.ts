@@ -38,7 +38,12 @@ async function inspectPurchase(row: RecordData, source: string, now: Date, stats
     itemStatus = 'unavailable';
     stats.detail_failures++;
   }
-  const matches = products.map(product => ({product, items: items.filter(item => productCorrespondence({description: String(item.descricao ?? '')}, product).matches)}))
+  const matches = products.map(product => {
+    const matchedItems = items.map(item => ({
+      item, evidence: productCorrespondence({description: String(item.descricao ?? '')}, product),
+    })).filter(({evidence}) => evidence.matches || evidence.candidate === true);
+    return {product, items: matchedItems, confirmed: matchedItems.some(({evidence}) => evidence.matches)};
+  })
     .filter(match => match.items.length || objectMatches.includes(match.product));
   if (!matches.length) return [];
   const documentsSource = purchase + '/arquivos';
@@ -62,11 +67,19 @@ async function inspectPurchase(row: RecordData, source: string, now: Date, stats
       opening_at: row.dataAberturaProposta ?? null, buyer: row.orgaoEntidade?.razaoSocial ?? null,
       city: row.unidadeOrgao?.municipioNome ?? null, state: row.unidadeOrgao?.ufSigla ?? null,
       item_status: itemStatus, item_source: itemSource, documents_status: documentStatus, documents,
-      evidence_level: match.items.length ? 'official_item' : 'published_object',
-      items: match.items.slice(0, 30).map(item => ({
+      evidence_level: match.confirmed ? 'official_item' : match.items.length ? 'technical_candidate' : 'published_object',
+      purchase_number: row.numeroCompra ?? null, process: row.processo ?? null,
+      purchase_status: row.situacaoCompraNome ?? null,
+      matching_item_count: match.items.length,
+      items: match.items.slice(0, 30).map(({item, evidence}) => ({
         number: item.numeroItem ?? null, description: String(item.descricao ?? '').slice(0, 1500),
         quantity: asNumber(item.quantidade), unit: item.unidadeMedida ?? null,
         estimated_unit_price: asNumber(item.valorUnitarioEstimado),
+        estimated_total: asNumber(item.valorTotal) ?? (asNumber(item.quantidade) !== null && asNumber(item.valorUnitarioEstimado) !== null
+          ? item.quantidade * item.valorUnitarioEstimado : null),
+        evidence_status: evidence.matches ? 'matched' : 'technical_candidate',
+        technical_pending: evidence.technical_pending || [],
+        evidence_note: evidence.note ?? null,
       })),
       checked_at: now.toISOString(),
     },
