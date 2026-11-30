@@ -17,9 +17,9 @@ function historyCard(row){
  const dimensions={brand:'Marca',model:'Modelo',pack_units:'Unidades por embalagem',size:'Tamanho',conditions:'Condição comercial',shipping:'Frete',availability:'Disponibilidade'};
  const changes=old?Object.entries(dimensions).filter(([key])=>JSON.stringify(old[key]??null)!==JSON.stringify(current[key]??null)).map(([key,label])=>
    '<li>'+esc(label)+': '+esc(old[key]??'Não informado')+' → '+esc(current[key]??'Não informado')+'</li>').join(''):'';
- const format=v=>v===null?'Não informado':String(current.currency??'')+' '+v.toLocaleString('pt-BR',{maximumFractionDigits:4});
+ const format=(v,currency)=>v===null?'Não informado':String(currency??'')+' '+v.toLocaleString('pt-BR',{maximumFractionDigits:4});
  let link=null;try{const parsed=new URL(row.url);link=sourceUrl(row.url,[parsed.hostname]);}catch{}
- return `<article><h4>${esc(row.seller||'Vendedor não informado')}</h4><p>${esc(current.brand||'Marca não informada')} · ${esc(date(row.observed_at))} · ${esc(format(price))}</p>${old?`<p>Anterior em ${esc(date(row.previous_at))}: ${esc(format(before))}${delta===null?' · variação sem base comparável':' · '+esc(delta.toLocaleString('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:2}))+'%'}</p>`:''}${changes?'<ul>'+changes+'</ul>':''}${link?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir fonte ↗</a>`:''}</article>`;
+ return `<article><h4>${esc(row.seller||'Vendedor não informado')}</h4><p>${esc(current.brand||'Marca não informada')} · ${esc(date(row.observed_at))} · ${esc(format(price,current.currency))}</p>${old?`<p>Anterior em ${esc(date(row.previous_at))}: ${esc(format(before,old.currency))}${delta===null?' · variação sem base comparável':' · '+esc(delta.toLocaleString('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:2}))+'%'}</p>`:''}${changes?'<ul>'+changes+'</ul>':''}${link?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir fonte ↗</a>`:''}</article>`;
 }
 
 export function mountFaroHourly(host,{db,companyElement,onDispose,onPick,compact=false}){
