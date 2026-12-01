@@ -13,6 +13,8 @@ Deno.serve(async (request) => {
   if (!data.job) return json({ state: "idle" });
 
   const job = data.job;
+  const { data: allowedRecipient } = await db.rpc("cip_idea_recipient_matches", { p_chat: data.recipient });
+  const recipient = allowedRecipient === true ? data.recipient : null;
   async function save(fields: Record<string, unknown>, expectedState: string) {
     const { data: row, error } = await db.from("cip_idea_voice_jobs").update(fields)
       .eq("object_name", job.object_name).eq("attempts", job.attempts)
@@ -21,14 +23,32 @@ Deno.serve(async (request) => {
   }
 
   let step = "analysis";
-  let protocol: string;
+  let protocol = "";
+  let context = "";
+  let keyboard;
+  const attachmentLabel = job.object_name.split("/").at(-1);
+  const stageLabels: Record<string, string> = {
+    recebida: "Recebida", em_analise: "Em análise", validada: "Aprovada", implantada: "Implantada",
+  };
+  const companyLabels: Record<string, string> = {
+    shopping_prohospital: "Shopping Prohospital", distribuidora_prohospital: "Distribuidora Prohospital",
+  };
   let summary = job.summary;
   let transcript = job.transcript;
   try {
     step = "protocol_lookup";
-    const { data: idea, error } = await db.from("cip_team_ideas").select("protocol").eq("id", job.idea_id).single();
+    const { data: idea, error } = await db.from("cip_team_ideas").select("protocol,title,company,stage,relevance,category").eq("id", job.idea_id).single();
     if (error || !idea?.protocol) throw new Error();
     protocol = idea.protocol;
+    const managementUrl = "https://cip.gritnews.com.br/?ideia=" + encodeURIComponent(protocol) + "#/ideias";
+    keyboard = { inline_keyboard: [[{ text: "Analisar ideia e abrir áudio", url: managementUrl }]] };
+    context = [
+      "Protocolo: " + protocol,
+      "Ideia: " + idea.title,
+      "Empresa: " + (companyLabels[idea.company] || idea.company),
+      "Status: " + (stageLabels[idea.stage] || idea.stage),
+      "Anexo: áudio (" + attachmentLabel + ")",
+    ].join("\n");
     if (!summary) {
       step = "storage";
       const { data: audio, error } = await db.storage.from("cip-idea-files").download(job.object_name);
@@ -66,9 +86,33 @@ Deno.serve(async (request) => {
       await save({ transcript, summary }, "processing");
     }
     step = "private_recipient_unavailable";
-    if (!data.recipient || !data.telegram) throw new Error();
+    if (!recipient || !data.telegram) throw new Error();
     await save({ state: "sending", diagnostic: "delivery_unconfirmed" }, "processing");
   } catch {
+    if (protocol && !summary && recipient && data.telegram && !job.receipt_delivery_id) {
+      try {
+        // Reserve the receipt before calling Telegram so an ambiguous timeout is not retried.
+        await save({ receipt_delivery_id: "unconfirmed" }, "processing");
+        const response = await fetch("https://api.telegram.org/bot" + data.telegram + "/sendMessage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            chat_id: recipient,
+            text: "Doquita 360° · Ideia recebida\n\n" + context +
+              "\n\nResumo pendente. A ideia e o áudio já podem ser consultados no CIP.",
+            reply_markup: keyboard,
+            link_preview_options: { is_disabled: true },
+            protect_content: true,
+          }),
+        });
+        const receipt = await response.json();
+        if (receipt.ok && receipt.result?.message_id) {
+          await save({ receipt_delivery_id: String(receipt.result.message_id) }, "processing");
+        } else if (receipt.ok === false && response.status >= 400 && response.status < 500) {
+          await save({ receipt_delivery_id: null }, "processing");
+        }
+      } catch { /* Keep the reservation when delivery cannot be confirmed. */ }
+    }
     try {
       await save({
         state: job.attempts >= 5 ? "failed" : "pending", diagnostic: step,
@@ -83,9 +127,10 @@ Deno.serve(async (request) => {
       method: "POST", headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
-        chat_id: data.recipient,
-        text: "Doquita 360° · Nova ideia em áudio\nProtocolo: " + protocol +
-          "\n\n" + summary.slice(0, 1700) + "\n\nTriagem da gestão pendente. Áudio original na Central de Ideias do CIP.\nhttps://cip.gritnews.com.br/ideias.html",
+        chat_id: recipient,
+        text: "Doquita 360° · Ideia pronta para análise\n\n" + context +
+          "\n\nResumo\n" + summary.slice(0, 1700) + "\n\nAbra o CIP para responder, agradecer ou aprovar.",
+        reply_markup: keyboard,
         link_preview_options: { is_disabled: true },
         protect_content: true,
       }),
