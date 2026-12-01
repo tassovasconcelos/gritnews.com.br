@@ -86,12 +86,21 @@ Deno.serve(async(req:Request)=>{
    const count=await db.from('cip_user_invites').select('id',{count:'exact',head:true}).eq('created_by',auth.user.id).gte('created_at',new Date(Date.now()-3600000).toISOString());if(count.error||Number(count.count)>=20)return reply(429,{error:'invitation_rate_limit'});
    const token=[...crypto.getRandomValues(new Uint8Array(32))].map(v=>v.toString(16).padStart(2,'0')).join('');
    const record=await db.from('cip_user_invites').insert({email,role:body.role,companies:body.companies,token_hash:await hash(token),created_by:auth.user.id,...pilot}).select('id,expires_at').single();if(record.error)return reply(503,{error:'invitation_unavailable'});
-   const identity=await db.rpc('cip_admin_identity',{p_actor:auth.user.id,p_email:email});if(identity.error)return reply(503,{error:'identity_lookup_unavailable'});
-   const link=identity.data?{data:null,error:null}:await db.auth.admin.generateLink({type:'invite',email});let authHash:string|null=null;
-   if(link.error){
-    if(!['email_exists','email_address_already_exists','user_already_exists'].includes(link.error.code??'')){await db.from('cip_user_invites').update({state:'revoked'}).eq('id',record.data.id);return reply(503,{error:'identity_invitation_unavailable'});}
-   }else authHash=link.data?.properties?.hashed_token??null;
-   if(!identity.data&&!link.error&&!authHash){await db.from('cip_user_invites').update({state:'revoked'}).eq('id',record.data.id);return reply(503,{error:'identity_invitation_unavailable'});}
+   const revokePending=()=>db.from('cip_user_invites').update({state:'revoked'}).eq('id',record.data.id).eq('state','pending');
+   const identity=await db.rpc('cip_admin_identity',{p_actor:auth.user.id,p_email:email});
+   if(identity.error){await revokePending();return reply(503,{error:'identity_lookup_unavailable'});}
+   let needsActivation=true;
+   if(identity.data){
+    const existingAuth=await db.auth.admin.getUserById(identity.data);
+    if(existingAuth.error||!existingAuth.data.user){await revokePending();return reply(503,{error:'identity_lookup_unavailable'});}
+    needsActivation=!existingAuth.data.user.email_confirmed_at;
+   }
+   let authHash:string|null=null;
+   if(needsActivation){
+    const link=await db.auth.admin.generateLink({type:'invite',email});
+    authHash=link.data?.properties?.hashed_token??null;
+    if(link.error||!authHash){await revokePending();return reply(503,{error:'identity_invitation_unavailable'});}
+   }
    const ready=await db.from('cip_user_invites').update({state:'ready'}).eq('id',record.data.id).select('id');if(ready.error||!ready.data?.length)return reply(503,{error:'invitation_unavailable'});
    await db.from('cip_access_events').insert({actor_id:auth.user.id,action:'invite_created',details:{invitation:record.data.id,role:body.role,companies:body.companies}});
    const fragment=new URLSearchParams({invite:record.data.id,token});if(authHash)fragment.set('auth_token',authHash);
