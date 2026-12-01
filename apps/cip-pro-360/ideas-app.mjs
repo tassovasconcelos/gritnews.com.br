@@ -15,6 +15,7 @@ function clearRecording(){
 clearVoice.addEventListener('click',clearRecording);
 stopVoice.addEventListener('click',()=>{if(recorder?.state==='recording')recorder.stop();});
 startVoice.addEventListener('click',async()=>{
+ if(submitIdea.disabled)return;
  if(voiceBusy||!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){voiceStatus.textContent='Use o campo Anexo para enviar um áudio gravado no celular.';return;}
  voiceBusy=true; startVoice.disabled=true;submitIdea.disabled=true;logout.disabled=true;
  let stream;
@@ -104,8 +105,10 @@ function renderHistory(){
  list.replaceChildren();historyCount.textContent=matches.length+' de '+historyRows.length+' contribuições recentes';
  for(const row of matches){
   const item=document.createElement('li'),title=document.createElement('strong'),step=document.createElement('p'),protocol=document.createElement('small');
-  title.textContent=row.title;step.textContent=labels[row.stage]||row.stage;protocol.textContent='Protocolo '+row.id;
-  item.append(title,step);
+  title.textContent=row.title;step.textContent='Etapa atual: '+(labels[row.stage]||row.stage);protocol.textContent='Protocolo '+row.id;
+  const received=document.createElement('p');
+  received.textContent='Recebida em '+new Date(row.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+  item.append(title,received,step);
   if(row.impact){const note=document.createElement('p');note.textContent='Devolutiva: '+row.impact;item.append(note);}
   item.append(protocol);list.append(item);
  }
@@ -113,7 +116,7 @@ function renderHistory(){
 search.addEventListener('input',renderHistory);stage.addEventListener('change',renderHistory);
 async function loadHistory(){
  const owner=actor;
- const {data,error}=await db.from('cip_team_ideas').select('id,title,stage,impact').eq('author',owner).order('created_at',{ascending:false}).limit(20);
+ const {data,error}=await db.from('cip_team_ideas').select('id,title,stage,impact,created_at').eq('author',owner).order('created_at',{ascending:false}).limit(20);
  if(owner!==actor)return;
  historyRows=data||[];renderHistory();
  if(error)historyCount.textContent='Histórico indisponível no momento.';
@@ -162,7 +165,7 @@ idea.addEventListener('submit',async e=>{
  if(pending&&!hasFile){status.textContent='Selecione o anexo da contribuição já registrada.';return;}
  if(!pending&&((!hasFile&&title.trim().length<5)||description.trim().length<15&&!hasFile)){status.textContent='Digite um título e dê mais detalhes ou inclua um anexo.';return;}
  if(hasFile&&(!formats[file.type]||file.size>10485760)){status.textContent='Escolha uma foto, PDF, DOCX ou áudio de até 10 MB.';return;}
- button.disabled=true;
+ button.disabled=true;logout.disabled=true;
  try{
   if(!pending){
    const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
@@ -174,6 +177,6 @@ idea.addEventListener('submit',async e=>{
    if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pending+'. O anexo falhou. Você pode tentar novamente.';return;}
   }
   status.textContent='Doquita: obrigado pela contribuição! Protocolo '+pending;pending=null;clearDraft();clearRecording();idea.reset();guide();button.textContent='Enviar contribuição';void loadHistory();
- }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;}
+ }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;}
 });
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
