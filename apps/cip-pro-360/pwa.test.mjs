@@ -65,6 +65,15 @@ test('Ideas has a separate installed identity and offline shell',()=>{
  const ideas=JSON.parse(read('./ideias.webmanifest'));
  assert.notEqual(ideas.id,manifest.id);
  assert.equal(ideas.start_url,'./ideias.html');
+ assert.deepEqual(ideas.icons.map(icon=>icon.src),['./ideias-icon-192.png','./ideias-icon-512.png']);
+ for (const size of [180,192,512]) {
+  const bytes=read('./ideias-icon-'+size+'.png');
+  assert.equal(bytes.readUInt32BE(16),size);
+  assert.equal(bytes.readUInt32BE(20),size);
+ }
+ const ideasHtml=read('./ideias.html').toString();
+ assert.ok(ideasHtml.includes('./ideias-favicon.svg'));
+ assert.ok(ideasHtml.includes('./ideias-icon-180.png'));
  assert.equal(ideas.display,'standalone');
  assert.ok(read('./ideias.html').toString().includes('./ideias.webmanifest'));
  assert.ok(sw.includes("root+'ideias.html'?'./ideias.html':'./index.html'"));

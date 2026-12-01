@@ -9,16 +9,16 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f7f8fa",
-  "theme_color": "#ea1734",
+  "theme_color": "#a50822",
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "./ideias-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "./ideias-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
