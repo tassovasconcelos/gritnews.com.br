@@ -14,3 +14,17 @@ body[data-cip-text=large] label,body[data-cip-text=large] .fieldrow label,body[d
 html[data-cip-motion=reduce]{scroll-behavior:auto!important}
 @media(max-width:780px){.topnav{padding-top:calc(9px + env(safe-area-inset-top))}.side{padding-top:calc(14px + env(safe-area-inset-top))}.main,.main [id]{scroll-margin-top:calc(82px + env(safe-area-inset-top))}.login-art{padding-top:calc(22px + env(safe-area-inset-top))}body:has(.offline-notice.visible) .update-notice{bottom:calc(156px + env(safe-area-inset-bottom))}}
 .readiness{margin-bottom:24px}.readiness h2{margin:8px 0}.readiness-toolbar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:18px 0}.readiness-toolbar label{display:grid;gap:6px;font-weight:700}.readiness-toolbar select{padding:10px;min-height:44px;border:1px solid #a9adb7;border-radius:8px;font:inherit}.readiness-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.readiness-item{min-width:0;padding:18px;border:1px solid #d4d8df;border-left:4px solid #697586;border-radius:12px;overflow-wrap:anywhere}.readiness-item[hidden]{display:none}.readiness-item.confirmed{border-left-color:#166e57}.readiness-item.blocked{border-left-color:#971b36}.readiness-item small{display:block;margin-top:10px}.readiness-item h3{margin:8px 0;font-size:17px}.readiness-item p{line-height:1.6}.readiness-item button{min-height:44px}@media(max-width:780px){.readiness-grid{grid-template-columns:1fr}.readiness-toolbar{display:block}.readiness-toolbar select{max-width:100%}}
+
+.ideas-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:12px;margin:1rem 0}
+.ideas-kpis>div,.ideas-volume{padding:14px;border:1px solid #dce3ec;border-radius:12px;background:#f8fafc;color:#182638}
+.ideas-kpis dt{font-size:.875rem;color:#43566c}
+.ideas-kpis dd{margin:4px 0 0;font-size:1.7rem;font-weight:750;font-variant-numeric:tabular-nums}
+.ideas-volume{margin:1rem 0}
+.ideas-volume h3{margin-top:0}
+.ideas-volume ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ideas-volume li{display:grid;grid-template-columns:7.5rem 1fr 3rem;gap:8px;align-items:center;font-size:.875rem}
+.ideas-volume li strong{text-align:right;font-variant-numeric:tabular-nums}
+.ideas-volume meter{width:100%;height:1rem;accent-color:#b81030}
+.ideas-author{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin:.25rem 0 .75rem;color:#761025;background:#fff1f3;padding:8px 12px;border-radius:8px;overflow-wrap:anywhere}
+.ideas-author span,.ideas-author small{font-size:.8rem}
+.ideas-author strong{font-size:1rem}

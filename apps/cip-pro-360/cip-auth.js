@@ -425,7 +425,7 @@ await verify();
 
 
 async function mountTeamIdeas(host,actor,scope){
- const root=document.createElement('section');root.className='card';host.replaceChildren(root);
+ const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
  root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><p><a href="./ideias.html">Abrir o app da Central de Ideias</a> para gravar áudio ou enviar anexos.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><fieldset><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="IdeiaProh-000-DDMMAAAA"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label></fieldset><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
@@ -461,7 +461,7 @@ async function mountTeamIdeas(host,actor,scope){
   }
   const [result,stats]=await Promise.all([
    query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1),
-   supabase.rpc('cip_idea_metrics',{p_company:filterCompany.value||null,p_month:month.value?month.value+'-01':null,p_stage:stage.value||null})
+   supabase.rpc('cip_idea_dashboard',{p_company:filterCompany.value||null,p_month:month.value?month.value+'-01':null,p_stage:stage.value||null,p_protocol:protocolFilter.value.trim()||null})
   ]);
   if(!active()||tick!==loading)return;
   list.replaceChildren();
@@ -471,20 +471,48 @@ async function mountTeamIdeas(host,actor,scope){
   const authors=ids.length?await supabase.rpc('cip_idea_author_labels',{p_ids:ids}):{data:[]};
   if(!active()||tick!==loading)return;
   const authorById=new Map((authors.data||[]).map(row=>[row.idea_id,row.author_label]));
-  list.append(el('h2','Contribuições · '+(result.count??0)));
+  list.append(el('h2','Indicadores das contribuições'));
   if(stats.data){
-   list.append(el('p',stats.data.high+' de alta relevância · '+stats.data.rated+' avaliadas · '+stats.data.implemented+' implantadas'));
-   const monthly=el('details','');
-   monthly.append(el('summary','Volume mensal'));
+   const dashboard=stats.data;
+   const number=new Intl.NumberFormat('pt-BR');
+   const cards=el('dl','');cards.className='ideas-kpis';
+   const indicators=[
+    ['Contribuições',dashboard.total],['Colaboradores',dashboard.contributors],
+    ['Aguardando análise',dashboard.received],['Em análise',dashboard.reviewing],
+    ['Aprovadas',dashboard.approved],['Implantadas',dashboard.implemented],
+    ['Com relevância avaliada',dashboard.rated],['Alta relevância',dashboard.high],
+   ];
+   for(const [label,value] of indicators){
+    const card=el('div','');card.append(el('dt',label),el('dd',number.format(value)));cards.append(card);
+   }
+   list.append(cards);
+   const monthly=el('section','');monthly.className='ideas-volume';
+   monthly.append(el('h3','Contribuições por mês'));
    const months=el('ul','');
-   for(const row of stats.data.months)months.append(el('li',row.month+' · '+row.total));
+   const ceiling=Math.max(1,...dashboard.months.map(row=>row.total));
+   const monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'short',year:'numeric',timeZone:'UTC'});
+   for(const row of dashboard.months){
+    const item=el('li',''),label=monthLabel.format(new Date(row.month+'-01T00:00:00Z'));
+    const bar=el('meter','');bar.max=ceiling;bar.value=row.total;bar.setAttribute('aria-hidden','true');
+    item.append(el('span',label),bar,el('strong',number.format(row.total)));months.append(item);
+   }
    monthly.append(months);list.append(monthly);
+   if(month.value)monthly.append(el('small','O gráfico mantém a série dos últimos 12 meses.'));
+  }else{
+   list.append(el('p','Indicadores temporariamente indisponíveis.'));
   }
+  list.append(el('h2','Contribuições · '+(result.count??0)));
   if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
   for(const item of rows){
    const entry=el('article','');entry.className='card';
    entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description),el('small',item.protocol||''));
-   entry.append(el('p',(item.author===actor?'Você':authorById.get(item.id)||'Autor indisponível')+' · '+(filterCompany.options[Array.from(filterCompany.options).findIndex(o=>o.value===item.company)]?.text||item.company)+' · '+dateText(item.created_at)));
+   const author=el('p','');author.className='ideas-author';
+   const name=authorById.get(item.id)||'Identificação indisponível';
+   author.append(el('span','Enviada por'),el('strong',name));
+   if(item.author===actor)author.append(el('small','Você'));
+   entry.prepend(author);
+   const operation=Array.from(filterCompany.options).find(option=>option.value===item.company)?.text||item.company;
+   entry.append(el('p',operation+' · '+dateText(item.created_at)));
    entry.append(el('p','Relevância: '+(relevance[item.relevance]||'A avaliar')));
    const timeline=el('details',''), events=el('ol','');
    timeline.append(el('summary','Histórico e devolutivas'),events);entry.append(timeline);
