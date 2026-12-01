@@ -47,7 +47,7 @@ startVoice.addEventListener('click',async()=>{
   recordingTimer=setTimeout(()=>{if(capture.state==='recording')capture.stop();},180000);
  }catch{unlock();voiceStatus.textContent='Não foi possível acessar o microfone. Confira a permissão ou use Anexo.';}
 });
-let pending=null, actor=null, installPrompt=null;
+let pending=null, pendingDetails=null, actor=null, installPrompt=null;
 const install=document.querySelector('#install'), help=document.querySelector('#install-help'), history=document.querySelector('#history');
 const fields=['company','category','title','description'];
 const field=name=>idea.elements.namedItem(name);
@@ -73,6 +73,10 @@ field('file').addEventListener('change',()=>{
  status.textContent='';
  fileName.textContent=file.name;
  attachment.hidden=false;
+});
+document.querySelector('#open-history').addEventListener('click',()=>{
+ history.open=true;
+ history.querySelector('summary').focus();
 });
 copyProtocol.addEventListener('click',async()=>{
  if(!lastProtocol)return;
@@ -141,11 +145,11 @@ let historyRows=[];
 const normalize=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 function renderHistory(){
  const list=history.querySelector('ul'),term=normalize(search.value.trim());
- const matches=historyRows.filter(row=>(!stage.value||row.stage===stage.value)&&normalize(row.title+' '+row.id).includes(term));
+ const matches=historyRows.filter(row=>(!stage.value||row.stage===stage.value)&&normalize(row.title+' '+row.protocol+' '+row.id).includes(term));
  list.replaceChildren();historyCount.textContent=matches.length+' de '+historyRows.length+' contribuições recentes';
  for(const row of matches){
   const item=document.createElement('li'),title=document.createElement('strong'),step=document.createElement('p'),protocol=document.createElement('small');
-  title.textContent=row.title;step.textContent='Etapa atual: '+(labels[row.stage]||row.stage);protocol.textContent='Protocolo '+row.id;
+  title.textContent=row.title;step.textContent='Etapa atual: '+(labels[row.stage]||row.stage);protocol.textContent=row.protocol;
   const received=document.createElement('p');
   received.textContent='Recebida em '+new Date(row.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
   item.append(title,received,step);
@@ -156,7 +160,7 @@ function renderHistory(){
 search.addEventListener('input',renderHistory);stage.addEventListener('change',renderHistory);
 async function loadHistory(){
  const owner=actor;
- const {data,error}=await db.from('cip_team_ideas').select('id,title,stage,impact,created_at').eq('author',owner).order('created_at',{ascending:false}).limit(20);
+ const {data,error}=await db.from('cip_team_ideas').select('id,protocol,title,stage,impact,created_at').eq('author',owner).order('created_at',{ascending:false}).limit(20);
  if(owner!==actor)return;
  historyRows=data||[];renderHistory();
  if(error)historyCount.textContent='Histórico indisponível no momento.';
@@ -217,7 +221,7 @@ login.addEventListener('submit',async e=>{
   login.reset();await open();
  }finally{button.disabled=false;}
 });
-logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();clearRecording();clearAttachment();lastProtocol=null;receipt.hidden=true;pending=null;updateSubmission();historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
+logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();clearRecording();clearAttachment();lastProtocol=null;receipt.hidden=true;pending=null;pendingDetails=null;updateSubmission();historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
 idea.addEventListener('submit',async e=>{
  e.preventDefault();const button=submitIdea;
  if(voiceBusy)return;
@@ -234,18 +238,26 @@ idea.addEventListener('submit',async e=>{
  status.textContent='Enviando sua ideia…';
  try{
   if(!pending){
-   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(hasFile?(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'):(description.trim().split('\n')[0].slice(0,80).trim().length>=5?description.trim().split('\n')[0].slice(0,80).trim():'Ideia da equipe')),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
+   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(hasFile?(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'):(description.trim().split('\n')[0].slice(0,80).trim().length>=5?description.trim().split('\n')[0].slice(0,80).trim():'Ideia da equipe')),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id,protocol,created_at').single();
    if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
-   pending=data.id;updateSubmission();guide();saveDraft();
+   pending=data.id;pendingDetails=data;updateSubmission();guide();saveDraft();
+  }
+  if(!pendingDetails){
+   const {data,error}=await db.from('cip_team_ideas').select('protocol,created_at').eq('id',pending).single();
+   if(error){status.textContent='Não foi possível recuperar o protocolo. Tente novamente.';return;}
+   pendingDetails=data;
   }
   if(hasFile){
    const {error}=await db.storage.from('cip-idea-files').upload(pending+'/'+formats[file.type],file,{contentType:file.type});
-   if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pending+'. O anexo falhou. Você pode tentar novamente.';return;}
+   if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pendingDetails.protocol+'. O anexo falhou. Você pode tentar novamente.';return;}
   }
-  lastProtocol=pending;receiptId.textContent='Protocolo '+pending;receipt.hidden=false;
+  lastProtocol=pendingDetails.protocol;
+  receiptId.textContent=lastProtocol;
+  document.querySelector('#receipt-date').textContent='Enviada em '+new Date(pendingDetails.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · Recebida';
+  receipt.hidden=false;
   status.textContent='Obrigado pela contribuição! Acompanhe em Minhas contribuições.';
   const companySelection=field('company').value;
-  pending=null;clearDraft();clearRecording();clearAttachment();idea.reset();
+  pending=null;pendingDetails=null;clearDraft();clearRecording();clearAttachment();idea.reset();
   field('company').value=companySelection;
   document.querySelector('#extra').open=false;updateSubmission();guide();void loadHistory();
  }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;field('file').disabled=false;}
