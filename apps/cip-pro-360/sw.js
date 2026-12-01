@@ -2,7 +2,7 @@ const CACHE_PREFIX='cip-app-shell-';
 const RELEASE_ID='__CIP_RELEASE_ID__';
 const CACHE_NAME=CACHE_PREFIX+RELEASE_ID;
 const SHELL=[
- './index.html','./ideias.html','./ideias.webmanifest','./ideas-app.mjs','./navigation.css','./navigation-ui.mjs','./navigation-data.mjs','./readiness.mjs','./manifest.webmanifest',
+ './index.html','./ideias.html','./ideias.webmanifest','./ideias-favicon.svg','./ideias-icon-180.png','./ideias-icon-192.png','./ideias-icon-512.png','./ideas-app.mjs','./navigation.css','./navigation-ui.mjs','./navigation-data.mjs','./readiness.mjs','./manifest.webmanifest',
  './agents.css','./campaign-planner.css','./cip-auth.js','./supabase-js-2.57.0.mjs',
  './doquita-insights.mjs','./erp-ui.mjs','./stock-reference.mjs','./procfit-status-ui.mjs','./procfit-catalog-ui.mjs','./erp-engine.mjs',
  './pricing-ui.mjs','./pricing-engine.mjs','./pricing-campaign-engine.mjs','./campaign-planner-engine.mjs','./pricing-intelligence.mjs','./shopping-position.mjs','./stock-action-engine.mjs','./stock-actions-ui.mjs',
