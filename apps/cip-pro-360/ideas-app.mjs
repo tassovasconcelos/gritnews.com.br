@@ -3,6 +3,46 @@ const db=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable
 const login=document.querySelector('#login'), idea=document.querySelector('#idea'), status=document.querySelector('#status'), logout=document.querySelector('#logout');
 const operations={shopping_prohospital:'Varejo · Shopping Prohospital',distribuidora_prohospital:'Atacado · Distribuidora Prohospital'};
 const formats={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm','image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
+const startVoice=document.querySelector('#voice-start'), stopVoice=document.querySelector('#voice-stop'), clearVoice=document.querySelector('#voice-clear'), preview=document.querySelector('#voice-preview'), voiceStatus=document.querySelector('#voice-status');
+const submitIdea=idea.querySelector('button[type=submit]');
+let recorder=null, recording=null, previewUrl=null, recordingTimer=null, voiceBusy=false;
+function clearRecording(){
+ recording=null;
+ if(previewUrl)URL.revokeObjectURL(previewUrl);
+ previewUrl=null;preview.removeAttribute('src');preview.hidden=true;clearVoice.hidden=true;
+ voiceStatus.textContent='';
+}
+clearVoice.addEventListener('click',clearRecording);
+stopVoice.addEventListener('click',()=>{if(recorder?.state==='recording')recorder.stop();});
+startVoice.addEventListener('click',async()=>{
+ if(voiceBusy||!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){voiceStatus.textContent='Use o campo Anexo para enviar um áudio gravado no celular.';return;}
+ voiceBusy=true; startVoice.disabled=true;submitIdea.disabled=true;logout.disabled=true;
+ let stream;
+ const unlock=()=>{clearTimeout(recordingTimer);stream?.getTracks().forEach(track=>track.stop());recorder=null;stopVoice.hidden=true;voiceBusy=false;startVoice.disabled=false;submitIdea.disabled=false;logout.disabled=false;};
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const supported=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
+  const chunks=[];
+  const capture=supported?new MediaRecorder(stream,{mimeType:supported}):new MediaRecorder(stream);
+  recorder=capture;
+  capture.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data);});
+  capture.addEventListener('error',()=>{voiceStatus.textContent='A gravação foi interrompida. Tente novamente.';unlock();},{once:true});
+  capture.addEventListener('stop',()=>{
+   if(recorder!==capture)return;
+   const mime=(capture.mimeType||chunks[0]?.type||'').split(';')[0];
+   const blob=new Blob(chunks,{type:mime});
+   unlock();
+   if(!blob.size||blob.size>10485760||!Object.hasOwn(formats,mime)){voiceStatus.textContent='Áudio vazio, incompatível ou acima de 10 MB. Grave novamente ou use Anexo.';return;}
+   clearRecording();field('file').value='';
+   recording=new File([blob],'ideia.'+formats[mime],{type:mime});
+   previewUrl=URL.createObjectURL(recording);preview.src=previewUrl;preview.hidden=false;clearVoice.hidden=false;
+   voiceStatus.textContent='Gravação pronta. Ouça e envie quando quiser.';
+  },{once:true});
+  capture.start();stopVoice.hidden=false;
+  voiceStatus.textContent='Gravando. Toque em Parar quando terminar.';
+  recordingTimer=setTimeout(()=>{if(capture.state==='recording')capture.stop();},180000);
+ }catch{unlock();voiceStatus.textContent='Não foi possível acessar o microfone. Confira a permissão ou use Anexo.';}
+});
 let pending=null, actor=null, installPrompt=null;
 const install=document.querySelector('#install'), help=document.querySelector('#install-help'), history=document.querySelector('#history');
 const fields=['company','category','title','description'];
@@ -110,19 +150,22 @@ login.addEventListener('submit',async e=>{
   login.reset();await open();
  }finally{button.disabled=false;}
 });
-logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();pending=null;historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
+logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();clearRecording();pending=null;historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
 idea.addEventListener('submit',async e=>{
- e.preventDefault();const button=idea.querySelector('button');
- const {company,category,title,description,file}=Object.fromEntries(new FormData(idea));
+ e.preventDefault();const button=submitIdea;
+ if(voiceBusy)return;
+ const {company,category,title,description,file:attached}=Object.fromEntries(new FormData(idea));
+ if(recording&&attached.size){status.textContent='Envie a gravação ou o arquivo selecionado. Remova um deles para continuar.';return;}
+ const file=recording||attached;
  const hasFile=file.size>0;
  if(!navigator.onLine){saveDraft();status.textContent='Sem conexão. O texto fica guardado nesta aba para você tentar novamente.';return;}
  if(pending&&!hasFile){status.textContent='Selecione o anexo da contribuição já registrada.';return;}
- if(!pending&&(title.trim().length<5||description.trim().length<15&&!hasFile)){status.textContent='Digite um título e dê mais detalhes ou inclua um anexo.';return;}
+ if(!pending&&((!hasFile&&title.trim().length<5)||description.trim().length<15&&!hasFile)){status.textContent='Digite um título e dê mais detalhes ou inclua um anexo.';return;}
  if(hasFile&&(!formats[file.type]||file.size>10485760)){status.textContent='Escolha uma foto, PDF, DOCX ou áudio de até 10 MB.';return;}
  button.disabled=true;
  try{
   if(!pending){
-   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim(),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
+   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
    if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
    pending=data.id;guide();saveDraft();
   }
@@ -130,7 +173,7 @@ idea.addEventListener('submit',async e=>{
    const {error}=await db.storage.from('cip-idea-files').upload(pending+'/'+formats[file.type],file,{contentType:file.type});
    if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pending+'. O anexo falhou. Você pode tentar novamente.';return;}
   }
-  status.textContent='Contribuição registrada. Protocolo '+pending;pending=null;clearDraft();idea.reset();guide();button.textContent='Enviar contribuição';void loadHistory();
+  status.textContent='Doquita: obrigado pela contribuição! Protocolo '+pending;pending=null;clearDraft();clearRecording();idea.reset();guide();button.textContent='Enviar contribuição';void loadHistory();
  }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;}
 });
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
