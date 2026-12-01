@@ -9,7 +9,7 @@ export function mountAdmin({db,onDispose}){
  const api=async body=>{const result=await db.functions.invoke('cip-admin',{body});if(result.error||result.data?.error)throw Error(result.data?.error??'operation_failed');return result.data;};
  async function load(){if(loading||!live())return;loading=true;status.textContent='Consultando usuários e convites…';
   try{const data=await api({action:'list'});if(!live())return;users=data.users??[];invites=data.invites??[];
-   host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc(u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.active?'Ativo':'Suspenso'}</span></div><p>${esc(ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Alterar acesso</button>`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
+   host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc(u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.active?'Ativo':'Suspenso'}</span></div><p>${esc(ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Alterar acesso</button>${u.active&&u.companies.length?` <button type="button" class="btn secondary" data-admin-remove="${esc(u.user_id)}">Remover acesso ao CIP</button>`:''}`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
    host.querySelector('#cipAdminInvites').innerHTML=(data.invites??[]).map(i=>`<article class="card section"><strong>${esc(i.email)}</strong><p>${esc(ACCESS_ROLES[i.role])} · ${esc(i.state==='ready'&&Date.parse(i.expires_at)<Date.now()?'expirado':i.state)} · validade ${esc(new Date(i.expires_at).toLocaleString('pt-BR'))}</p>${i.state==='ready'||i.state==='pending'?`<button class="btn secondary" data-admin-revoke="${esc(i.id)}">Revogar convite</button>${i.state==='ready'?` <button class="btn secondary" data-admin-extend="${esc(i.id)}">Prorrogar por 1 hora</button>`:''}${Date.parse(i.expires_at)<Date.now()?` <button class="btn secondary" data-admin-renew="${esc(i.id)}">Preparar novo link</button>`:''}`:''}</article>`).join('')||'<p>Nenhum convite preparado.</p>';
    host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
    status.textContent='Até 200 usuários, 100 convites e 30 eventos recentes. Prorrogar soma 1 hora à validade atual; se venceu, conta a partir de agora. O link CIP permanece o mesmo. O acesso inicial da conta pode exigir novo link se a autenticação também expirou. Nenhum e-mail é enviado por esta tela.';
@@ -33,6 +33,20 @@ export function mountAdmin({db,onDispose}){
   if(b.hasAttribute('data-admin-refresh'))return load();
   if(b.dataset.adminRenew){const invite=invites.find(i=>i.id===b.dataset.adminRenew);if(invite)return form(null,invite);}
   if(b.hasAttribute('data-admin-cancel'))return editor.replaceChildren();
+  if(b.dataset.adminRemove){
+   const user=users.find(u=>u.user_id===b.dataset.adminRemove);
+   if(!user?.active||user.role==='superadm')return;
+   if(!window.confirm('Remover o acesso de '+user.email+' ao CIP? O histórico será preservado. O acesso pode ser reativado pela administração.'))return;
+   b.disabled=true;
+   try{
+    await api({action:'set_access',user_id:user.user_id,active:false,role:user.role,companies:user.companies});
+    await load();
+    if(live())status.textContent='Acesso ao CIP removido.';
+   }catch{
+    if(live())status.textContent='A remoção não foi confirmada. Atualize a lista e tente novamente.';
+   }finally{b.disabled=false;}
+   return;
+  }
   if(b.dataset.adminEdit){const user=users.find(u=>u.user_id===b.dataset.adminEdit);if(user&&user.role!=='superadm')form(user);return;}
   if(b.hasAttribute('data-copy-invite')){const text=editor.querySelector('[data-invite-link]');try{await navigator.clipboard.writeText(text.value);editor.querySelector('[role=status]').textContent='Link copiado.';}catch{text.focus();text.select();editor.querySelector('[role=status]').textContent='Selecione e copie o link.';}return;}
   if(b.dataset.adminExtend){b.disabled=true;try{const r=await api({action:'extend_invite',invite_id:b.dataset.adminExtend});await load();if(live())status.textContent='Convite prorrogado. Nova validade: '+new Date(r.expires_at).toLocaleString('pt-BR')+'. O link CIP permanece o mesmo; se a autenticação inicial venceu, use Preparar novo link.';}catch{if(live())status.textContent='Prorrogação não confirmada. Convites aceitos ou revogados não podem ser prorrogados. Atualize a lista.';}finally{b.disabled=false;}return;}
