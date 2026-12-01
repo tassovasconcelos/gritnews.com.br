@@ -1,5 +1,6 @@
 export const SOLUTIONS=[
  ['consumo','Central de Consumo','Comece por aqui','Acompanhe tokens, créditos e custos dos agentes.','activity','consumo tokens creditos api ia custos alertas'],
+ ['ideias','Central de Ideias','Comece por aqui','Envie, acompanhe e revise contribuições da equipe.','spark','ideias sugestoes doquita contribuicoes reconhecimento protocolo'],
  ['acoes','Central de Ações e Aprovações','Comece por aqui','Priorize e aprove sugestões fundamentadas.','activity','central acoes aprovacao evidencia campanha'],
  ['torre','Torre de Comando CIP360','Comece por aqui','Acompanhe ações e evidências dos agentes.','team','torre comando cip360 agentes inteligencia'],
  ['inicio','Visão geral','Comece por aqui','Uma visão do ambiente e dos seus atalhos.','home','inicio painel dashboard resumo'],

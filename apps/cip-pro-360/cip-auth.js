@@ -426,7 +426,7 @@ await verify();
 
 async function mountTeamIdeas(host,actor,scope){
  const root=document.createElement('section');root.className='card';host.replaceChildren(root);
- root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><p role="status"></p><div data-ideas></div>';
+ root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><p><a href="./ideias.html">Abrir o app da Central de Ideias</a> para gravar áudio ou enviar anexos.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
@@ -448,7 +448,7 @@ async function mountTeamIdeas(host,actor,scope){
   if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
   for(const item of rows){
    const entry=el('article','');entry.className='card';
-   entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description));
+   entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description),el('small',item.protocol||''));
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
    const attachment=el('button','Consultar anexo');attachment.type='button';entry.append(attachment);
    attachment.addEventListener('click',async()=>{
