@@ -109,11 +109,9 @@ Deno.serve(async(req:Request)=>{
   }
   if(body.action==='archive_invite'){
    if(!uuid(body.invite_id))return reply(400,{error:'invalid_invitation'});
-   const r=await db.from('cip_user_invites').update({archived_at:new Date().toISOString()})
-    .eq('id',body.invite_id).is('archived_at',null).in('state',['revoked','accepted']).select('id');
-   if(r.error||!r.data?.length)return reply(409,{error:'invitation_not_archived'});
-   await db.from('cip_access_events').insert({actor_id:auth.user.id,action:'invite_archived',details:{invitation:body.invite_id}});
-   return reply(200,{archived:true});
+   const r=await db.rpc('cip_admin_delete_invite',{p_actor:auth.user.id,p_invite:body.invite_id});
+   if(r.error)return reply(409,{error:'invitation_not_deleted'});
+   return reply(200,{archived:true,deleted:true});
   }
   if(body.action==='revoke_invite'){
    if(!uuid(body.invite_id))return reply(400,{error:'invalid_invitation'});
