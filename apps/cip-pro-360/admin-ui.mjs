@@ -10,9 +10,9 @@ export function mountAdmin({db,onDispose}){
  const api=async body=>{const result=await db.functions.invoke('cip-admin',{body});if(result.error||result.data?.error)throw Error(result.data?.error??'operation_failed');return result.data;};
  async function load(){if(loading||!live())return;loading=true;status.textContent='Consultando usuários e convites…';
   try{const data=await api({action:'list'});if(!live())return;users=data.users??[];invites=data.invites??[];
-   host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc([u.work_profile?.first_name,u.work_profile?.last_name].filter(Boolean).join(' ')||u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.active?'Ativo':'Suspenso'}</span></div><p>${esc(u.email)} · ${esc(u.work_profile?.job==='logistica'?'Logística':ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p><p>${esc(u.work_profile?.workplace||'')} ${esc(u.work_profile?.department||'')}</p><p>${u.pilot_modules?.map(m=>esc(pilotModules[m])).join(' · ')||'Acesso anterior ao piloto'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Editar usuário</button>${u.active&&u.companies.length?` <button type="button" class="btn secondary" data-admin-remove="${esc(u.user_id)}">Remover acesso ao CIP</button>`:''}`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
+   host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc([u.work_profile?.first_name,u.work_profile?.last_name].filter(Boolean).join(' ')||u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.excluded_at?'Excluído do CIP':u.active?'Ativo':'Suspenso'}</span></div><p>${esc(u.email)} · ${esc(u.work_profile?.job==='logistica'?'Logística':ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p><p>${esc(u.work_profile?.workplace||'')} ${esc(u.work_profile?.department||'')}</p><p>${u.pilot_modules?.map(m=>esc(pilotModules[m])).join(' · ')||'Acesso anterior ao piloto'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':u.excluded_at?'':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Editar usuário</button>${!u.excluded_at?` <button type="button" class="btn secondary" data-admin-remove="${esc(u.user_id)}">Excluir do CIP</button>`:''}`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
    host.querySelector('#cipAdminInvites').innerHTML=(data.invites??[]).map(i=>`<article class="card section"><strong>${esc(i.email)}</strong><p>${esc(ACCESS_ROLES[i.role])} · ${esc(i.state==='ready'&&Date.parse(i.expires_at)<Date.now()?'expirado':i.state)} · validade ${esc(new Date(i.expires_at).toLocaleString('pt-BR'))}</p>${i.state==='ready'||i.state==='pending'?`<button class="btn secondary" data-admin-revoke="${esc(i.id)}">Revogar convite</button>${i.state==='ready'?` <button class="btn secondary" data-admin-extend="${esc(i.id)}">Prorrogar por 1 hora</button>`:''}${i.state==='ready'?` <button class="btn secondary" data-admin-renew="${esc(i.id)}">Preparar novo link</button>`:''}`:''}</article>`).join('')||'<p>Nenhum convite preparado.</p>';
-   host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
+   host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({user_excluded:'Usuário excluído do CIP',access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
    status.textContent='Até 200 usuários, 100 convites e 30 eventos recentes. Prorrogar soma 1 hora à validade atual; se venceu, conta a partir de agora. O link CIP permanece o mesmo. O acesso inicial da conta pode exigir novo link se a autenticação também expirou. Após gerar o link, use Preparar e-mail para abrir o convite no seu aplicativo de e-mail.';
   }catch{if(live())status.textContent='Não foi possível consultar a administração. Confira sua sessão e conexão.';}finally{loading=false;}
  }
@@ -20,7 +20,7 @@ export function mountAdmin({db,onDispose}){
   const work=user?.work_profile??invite?.work_profile??{};
   const selectedModules=user?.pilot_modules??invite?.pilot_modules??[];
   const currentRole=work.job??user?.role??invite?.role??'';
-  const workFields=[['first_name','Nome',true],['last_name','Sobrenome',true],['workplace','Local de trabalho',true],['department','Setor',true],['manager','Gestor direto',false],['team','Equipe que gerencia',false]];
+  const workFields=[['first_name','Nome',true],['last_name','Sobrenome',true],['workplace','Local de trabalho',!user],['department','Setor',!user],['manager','Gestor direto',false],['team','Equipe que gerencia',false]];
   const jobRoles={...ACCESS_ROLES,logistica:'Logística'};
 
   editor.innerHTML=`<form class="card section"><h3>${user?'Editar usuário':'Preparar convite por link'}</h3>${user?`<label>E-mail de login<input type="text" value="${esc(user.email)}" readonly></label>`:`<label>E-mail do convidado<input name="email" type="email" value="${esc(invite?.email??'')}" required maxlength="254" autocomplete="off"></label>`}<label>Função<select name="role" required><option value="">Selecione</option>${Object.entries(jobRoles).map(([k,v])=>`<option value="${k}" ${currentRole===k?'selected':''}>${v}</option>`).join('')}</select></label>
@@ -65,13 +65,13 @@ ${workFields.map(([key,label,required])=>`<label>${label}<input name="${key}" va
   if(b.hasAttribute('data-admin-cancel'))return editor.replaceChildren();
   if(b.dataset.adminRemove){
    const user=users.find(u=>u.user_id===b.dataset.adminRemove);
-   if(!user?.active||user.role==='superadm')return;
-   if(!window.confirm('Remover o acesso de '+user.email+' ao CIP? O histórico será preservado. O acesso pode ser reativado pela administração.'))return;
+   if(!user||user.excluded_at||user.role==='superadm')return;
+   if(!window.confirm('Excluir '+user.email+' do CIP? Isso bloqueia o acesso e preserva o histórico das contribuições.'))return;
    b.disabled=true;
    try{
-    await api({action:'set_access',user_id:user.user_id,active:false,role:user.role,companies:user.companies});
+    await api({action:'exclude_user',user_id:user.user_id});
     await load();
-    if(live())status.textContent='Acesso ao CIP removido.';
+    if(live())status.textContent='Usuário excluído do CIP.';
    }catch{
     if(live())status.textContent='A remoção não foi confirmada. Atualize a lista e tente novamente.';
    }finally{b.disabled=false;}
