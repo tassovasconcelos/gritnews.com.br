@@ -87,7 +87,7 @@ async function closeSession(message){
 async function enter(){
   if(!user)return toLogin();
   const actor=user.id,epoch=authEpoch;
-  const p=await supabase.from("cip_profiles").select("role,active").eq("user_id",user.id).maybeSingle();
+  const p=await supabase.from("cip_profiles").select("role,active,pilot_modules").eq("user_id",user.id).maybeSingle();
   if(epoch!==authEpoch||user?.id!==actor)return;
   if(p.error||!p.data?.active){await closeSession("Seu acesso ao CIP não pôde ser autorizado. Solicite liberação ao administrador.");return;}
   profile=p.data;
@@ -100,7 +100,10 @@ async function enter(){
   }
   if(!startClock()){await closeSession("Sessão encerrada por tempo de uso ou inatividade. Entre novamente.");return;}
   lastAccessCheck=Date.now();
-  const allowedRoutes=[...(companies.has(V)?['marketplace-ml']:[]),...(companies.size?["acoes","ideias"]:[]),...(["superadm","diretoria"].includes(profile.role)?["consumo"]:[]),"torre","inicio","solucoes","preferencias","cronograma","doquita","quartel","escola","processos","mensageiro","concorrentes","radar-mercado",...(profile.role==="superadm"?["integracoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["procfit","apresentacao"]:[]),...[...companies].flatMap(x=>routes[x]||[])];
+  let allowedRoutes=[...(companies.has(V)?['marketplace-ml']:[]),...(companies.size?["acoes","ideias"]:[]),...(["superadm","diretoria"].includes(profile.role)?["consumo"]:[]),"torre","inicio","solucoes","preferencias","cronograma","doquita","quartel","escola","processos","mensageiro","concorrentes","radar-mercado",...(profile.role==="superadm"?["integracoes"]:[]),...(["superadm","diretoria"].includes(profile.role)?["procfit","apresentacao"]:[]),...[...companies].flatMap(x=>routes[x]||[])];
+  if(profile.role!=='superadm'&&Array.isArray(profile.pilot_modules)){
+   allowedRoutes=allowedRoutes.filter(route=>['inicio','solucoes','preferencias',...profile.pilot_modules].includes(route));
+  }
   window.cipAuth={email:user.email,role:profile.role,allowedRoutes,companies:[...companies]};
   document.querySelector('[data-presentation-menu]')?.classList.toggle('hide',!PRESENTATION_ROLES.includes(profile.role));
   document.querySelectorAll("[data-route]").forEach(b=>b.classList.toggle("hide",!allowedRoutes.includes(b.dataset.route)));
@@ -177,9 +180,9 @@ async function checkAccess(){
  checkingAccess=true;const actor=user.id,epoch=authEpoch;lastAccessCheck=Date.now();
  try{
   const identity=await supabase.auth.getUser();
-  const p=await supabase.from('cip_profiles').select('role,active').eq('user_id',actor).maybeSingle();
+  const p=await supabase.from('cip_profiles').select('role,active,pilot_modules').eq('user_id',actor).maybeSingle();
   if(epoch!==authEpoch||user?.id!==actor)return;
-  if(identity.error||identity.data?.user?.id!==actor||p.error||!p.data?.active||p.data.role!==profile?.role){await closeSession("Não foi possível confirmar suas permissões. Entre novamente.");return;}
+  if(identity.error||identity.data?.user?.id!==actor||p.error||!p.data?.active||p.data.role!==profile?.role||JSON.stringify(p.data.pilot_modules)!==JSON.stringify(profile?.pilot_modules)){await closeSession("Não foi possível confirmar suas permissões. Entre novamente.");return;}
   if(profile.role!=='superadm'){
    const m=await supabase.from('cip_memberships').select('company_id').eq('user_id',actor).eq('active',true);
    if(epoch!==authEpoch||user?.id!==actor)return;
@@ -370,7 +373,7 @@ window.cipLoadPage=(page)=>{
   import('./ops-consumption-ui.mjs').then(mod=>{if(user?.id!==actor||!pending?.isConnected||!window.cipAuth?.allowedRoutes?.includes(page))return;host.innerHTML=mod.consumptionFrame();mod.mountConsumption({db:supabase,user,companies:[...companies],onDispose:fn=>{const previous=disposeSquad;disposeSquad=()=>{previous();fn();};}});}).catch(()=>{if(pending?.isConnected)pending.textContent='Centro de consumo indisponível. Refaça o acesso.';});
  }
 
- if(['inicio','varejo','b2b'].includes(page)&&companies.size){
+ if(['inicio','varejo','b2b'].includes(page)&&window.cipAuth?.allowedRoutes?.includes('ideias')){
   const link=document.createElement('button');link.className='btn secondary';link.type='button';link.dataset.route='ideias';link.textContent='Central de Ideias e Reconhecimento';document.getElementById('content').prepend(link);
  }
  if(['inicio','varejo','radar-mercado'].includes(page)&&companies.has(V)){

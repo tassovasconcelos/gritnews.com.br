@@ -204,6 +204,8 @@ async function open(){
  login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
  const entries=Object.entries(operations);
+ const permission=await db.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
+ if(permission.error||permission.data!==true){status.textContent='A Central de Ideias não está liberada para sua conta. Procure a administração do CIP.';return;}
  const responses=await Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company})));
  const select=idea.elements.namedItem('company');
  select.replaceChildren(...entries.filter((_,i)=>responses[i].data===true).map(([id,name])=>new Option(name,id)));
