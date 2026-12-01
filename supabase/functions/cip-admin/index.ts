@@ -6,7 +6,7 @@ const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
 const hash=async(value:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(v=>v.toString(16).padStart(2,'0')).join('');
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
-function pilotFields(body:any){
+function pilotFields(body:any,editing=false){
  if(!Array.isArray(body.modules)||!body.modules.length||body.modules.length>3
  ||new Set(body.modules).size!==body.modules.length||body.modules.some((m:unknown)=>!['ideias','precos','radar-b2g'].includes(String(m)))
  ||(body.modules.includes('radar-b2g')&&!body.companies.includes('distribuidora_prohospital')))return null;
@@ -17,7 +17,7 @@ function pilotFields(body:any){
   if(typeof source[key]!=='string'||source[key].trim().length>120)return null;
   work[key]=source[key].trim();
  }
- if(!['first_name','last_name','workplace','department'].every(key=>work[key]))return null;
+ if(!(editing?['first_name','last_name']:['first_name','last_name','workplace','department']).every(key=>work[key]))return null;
  if(work.job!==body.role&&!(work.job==='logistica'&&body.role==='leitura'))return null;
  if(!['gestor','supervisor'].includes(work.job))work.team='';
  return {pilot_modules:body.modules,work_profile:work};
@@ -75,7 +75,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(body.action==='list'){
    const [p,m,d,i,e]=await Promise.all([
-    db.from('cip_profiles').select('user_id,role,active,pilot_modules,work_profile').order('created_at',{ascending:false}).limit(200),
+    db.from('cip_profiles').select('user_id,role,active,pilot_modules,work_profile,excluded_at').order('created_at',{ascending:false}).limit(200),
     db.from('cip_memberships').select('user_id,company_id,role,active').limit(1000),
     db.from('cip_directory').select('user_id,email').limit(200),
     db.from('cip_user_invites').select('id,email,role,companies,state,expires_at,created_at,pilot_modules,work_profile').order('created_at',{ascending:false}).limit(100),
@@ -83,9 +83,18 @@ Deno.serve(async(req:Request)=>{
    ]);if([p,m,d,i,e].some(r=>r.error))return reply(503,{error:'directory_unavailable'});
    return reply(200,{users:(p.data??[]).map(u=>({...u,email:d.data?.find(v=>v.user_id===u.user_id)?.email??'Conta sem e-mail no diretório CIP',companies:m.data?.filter(v=>v.user_id===u.user_id&&v.active).map(v=>v.company_id)??[]})),invites:i.data,events:e.data});
   }
+  if(body.action==='exclude_user'){
+   if(!uuid(body.user_id))return reply(400,{error:'invalid_user'});
+   const r=await db.rpc('cip_admin_exclude_user',{p_actor:auth.user.id,p_target:body.user_id});
+   return r.error?reply(409,{error:'user_not_excluded'}):reply(200,{excluded:true});
+  }
   if(body.action==='set_access'){
+   if(uuid(body.user_id)){
+    const target=await db.from('cip_profiles').select('excluded_at').eq('user_id',body.user_id).maybeSingle();
+    if(target.error||target.data?.excluded_at)return reply(409,{error:'access_not_changed'});
+   }
    if(!uuid(body.user_id)||!validAccess(body)||typeof body.active!=='boolean')return reply(400,{error:'invalid_access'});
-   const pilot=pilotFields(body);
+   const pilot=pilotFields(body,true);
    if(!pilot&&body.active!==false)return reply(400,{error:'invalid_pilot_profile'});
    if(!pilot&&body.modules!==undefined)return reply(400,{error:'invalid_pilot_profile'});
    const args={p_actor:auth.user.id,p_target:body.user_id,p_role:body.role,p_companies:body.companies,p_active:body.active};
