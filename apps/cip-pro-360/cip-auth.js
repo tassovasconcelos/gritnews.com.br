@@ -426,29 +426,89 @@ await verify();
 
 async function mountTeamIdeas(host,actor,scope){
  const root=document.createElement('section');root.className='card';host.replaceChildren(root);
- root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><p><a href="./ideias.html">Abrir o app da Central de Ideias</a> para gravar áudio ou enviar anexos.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><p role="status"></p><div data-ideas></div>';
+ root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><p><a href="./ideias.html">Abrir o app da Central de Ideias</a> para gravar áudio ou enviar anexos.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><fieldset><legend>Filtrar contribuições</legend><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label></fieldset><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
  const active=()=>root.isConnected&&user?.id===actor;
  const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
  const next={recebida:'em_analise',em_analise:'validada',validada:'implantada'};
- let loading=0;
+ const filterCompany=root.querySelector('[data-company]'),month=root.querySelector('[data-month]'),stage=root.querySelector('[data-stage]');
+ filterCompany.add(new Option('Todas as autorizadas',''));
+ for(const option of company.options)filterCompany.add(new Option(option.text,option.value));
+ stage.add(new Option('Todos os status',''));
+ for(const [id,label] of Object.entries(labels))stage.add(new Option(label,id));
+ const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
+ let loading=0,page=0;
+ const relevance={baixa:'Baixa',media:'Média',alta:'Alta'};
+ const dateText=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+
  const el=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
  async function draw(){
   const tick=++loading;
-  const result=await supabase.from('cip_team_ideas').select('*').eq('company',company.value).order('created_at',{ascending:false}).limit(100);
+  const pageSize=25;
+  let query=supabase.from('cip_team_ideas').select('*',{count:'exact'}).in('company',scope);
+  if(filterCompany.value)query=query.eq('company',filterCompany.value);
+  if(stage.value)query=query.eq('stage',stage.value);
+  if(month.value){
+   const [year,number]=month.value.split('-').map(Number);
+   const end=new Date(Date.UTC(year,number,1)).toISOString().slice(0,10);
+   query=query.gte('created_at',month.value+'-01T00:00:00-03:00').lt('created_at',end+'T00:00:00-03:00');
+  }
+  const [result,stats]=await Promise.all([
+   query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1),
+   supabase.rpc('cip_idea_metrics',{p_company:filterCompany.value||null,p_month:month.value?month.value+'-01':null,p_stage:stage.value||null})
+  ]);
   if(!active()||tick!==loading)return;
   list.replaceChildren();
   if(result.error){list.append(el('p','Contribuições indisponíveis.'));return;}
   const rows=result.data||[];
-  const mine=rows.filter(row=>row.author===actor);
-  const points=mine.reduce((sum,row)=>sum+({validada:3,implantada:8}[row.stage]||0),0);
-  list.append(el('h2','Participação e reconhecimento'),el('p','Seus pontos nas últimas 100 contribuições da operação: '+points+'. Uma contribuição validada vale 3 pontos. Uma implantação vale 8 pontos no total.'));
+  const ids=rows.map(row=>row.id);
+  const authors=ids.length?await supabase.rpc('cip_idea_author_labels',{p_ids:ids}):{data:[]};
+  if(!active()||tick!==loading)return;
+  const authorById=new Map((authors.data||[]).map(row=>[row.idea_id,row.author_label]));
+  list.append(el('h2','Contribuições · '+(result.count??0)));
+  if(stats.data){
+   list.append(el('p',stats.data.high+' de alta relevância · '+stats.data.rated+' avaliadas · '+stats.data.implemented+' implantadas'));
+   const monthly=el('details','');
+   monthly.append(el('summary','Volume mensal'));
+   const months=el('ul','');
+   for(const row of stats.data.months)months.append(el('li',row.month+' · '+row.total));
+   monthly.append(months);list.append(monthly);
+  }
   if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
   for(const item of rows){
    const entry=el('article','');entry.className='card';
    entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description),el('small',item.protocol||''));
+   entry.append(el('p',(item.author===actor?'Você':authorById.get(item.id)||'Autor indisponível')+' · '+(filterCompany.options[Array.from(filterCompany.options).findIndex(o=>o.value===item.company)]?.text||item.company)+' · '+dateText(item.created_at)));
+   entry.append(el('p','Relevância: '+(relevance[item.relevance]||'A avaliar')));
+   const timeline=el('details',''), events=el('ol','');
+   timeline.append(el('summary','Histórico e devolutivas'),events);entry.append(timeline);
+   timeline.addEventListener('toggle',async()=>{
+    if(!timeline.open)return;
+    events.replaceChildren(el('li','Recebida · '+dateText(item.created_at)));
+    const result=await supabase.from('cip_idea_events').select('kind,message,created_at').eq('idea_id',item.id).order('id');
+    if(result.error){events.append(el('li','Histórico indisponível.'));return;}
+    for(const ev of result.data)events.append(el('li',dateText(ev.created_at)+' · '+({etapa:'Etapa',resposta:'Resposta da gestão',agradecimento:'Agradecimento',relevancia:'Relevância'}[ev.kind])+' · '+(labels[ev.message]||relevance[ev.message]||ev.message)));
+   });
+   if(canReview&&item.author!==actor){
+    const reply=el('textarea','');reply.maxLength=1000;reply.placeholder='Escreva uma devolutiva';reply.setAttribute('aria-label','Devolutiva ao colaborador');
+    const score=el('select','');score.setAttribute('aria-label','Relevância da ideia');score.add(new Option('Escolher relevância',''));
+    for(const [id,label] of Object.entries(relevance))score.add(new Option(label,id));
+    score.value=item.relevance||'';
+    const controls=el('div','');
+    for(const [kind,label,input] of [['resposta','Responder',reply],['agradecimento','Agradecer',null],['relevancia','Salvar relevância',score]]){
+     const action=el('button',label);action.type='button';controls.append(action);
+     action.addEventListener('click',async()=>{
+      action.disabled=true;
+      const result=await supabase.rpc('cip_idea_interact',{p_id:item.id,p_kind:kind,p_message:input?.value||''});
+      action.disabled=false;
+      status.textContent=result.error?'Confira o preenchimento e suas permissões.':'Interação registrada. O colaborador pode consultá-la no histórico.';
+      if(!result.error)void draw();
+     });
+    }
+    entry.append(reply,score,controls);
+   }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
    const attachment=el('button','Consultar anexo');attachment.type='button';entry.append(attachment);
    attachment.addEventListener('click',async()=>{
@@ -467,7 +527,7 @@ async function mountTeamIdeas(host,actor,scope){
     }finally{attachment.disabled=false;}
    });
    if(item.author!==actor&&next[item.stage]&&['gestor','diretoria','superadm'].includes(profile?.role)){
-    const review=el('form',''),target=next[item.stage],impact=document.createElement('input'),button=el('button',labels[target]);
+    const review=el('form',''),target=next[item.stage],impact=document.createElement('input'),button=el('button',({em_analise:'Iniciar análise',validada:'Aprovar ideia',implantada:'Registrar implantação'})[target]);
     if(target!=='em_analise'){impact.required=true;impact.minLength=10;impact.maxLength=500;impact.setAttribute('aria-label','Impacto ou evidência da decisão');impact.placeholder='Impacto ou evidência da decisão';review.append(impact);}
     review.append(button);entry.append(review);
     review.addEventListener('submit',async event=>{
@@ -480,11 +540,16 @@ async function mountTeamIdeas(host,actor,scope){
    }
    list.append(entry);
   }
+  for(const [offset,label] of [[-1,'Página anterior'],[1,'Próxima página']]){
+   const button=el('button',label);button.type='button';button.disabled=offset<0?page===0:(page+1)*pageSize>=(result.count||0);
+   button.addEventListener('click',()=>{page+=offset;void draw();});list.append(button);
+  }
  }
- company.addEventListener('change',()=>void draw());
+ for(const filter of [filterCompany,month,stage])filter.addEventListener('change',()=>{page=0;void draw();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   const data=Object.fromEntries(new FormData(form)),button=form.querySelector('button');button.disabled=true;
+  data.author=actor;
   data.title=data.title.trim();data.description=data.description.trim();
   const result=await supabase.from('cip_team_ideas').insert(data);
   if(!active())return;
