@@ -5,6 +5,9 @@ const operations={shopping_prohospital:'Varejo · Shopping Prohospital',distribu
 const formats={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm','image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
 const startVoice=document.querySelector('#voice-start'), stopVoice=document.querySelector('#voice-stop'), clearVoice=document.querySelector('#voice-clear'), preview=document.querySelector('#voice-preview'), voiceStatus=document.querySelector('#voice-status');
 const submitIdea=idea.querySelector('button[type=submit]');
+const attachment=document.querySelector('#attachment'), fileName=document.querySelector('#file-name');
+const receipt=document.querySelector('#receipt'), receiptId=document.querySelector('#receipt-id'), copyProtocol=document.querySelector('#copy-protocol');
+let lastProtocol=null;
 let recorder=null, recording=null, previewUrl=null, recordingTimer=null, voiceBusy=false;
 function clearRecording(){
  recording=null;
@@ -17,9 +20,9 @@ stopVoice.addEventListener('click',()=>{if(recorder?.state==='recording')recorde
 startVoice.addEventListener('click',async()=>{
  if(submitIdea.disabled)return;
  if(voiceBusy||!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){voiceStatus.textContent='Use o campo Anexo para enviar um áudio gravado no celular.';return;}
- voiceBusy=true; startVoice.disabled=true;submitIdea.disabled=true;logout.disabled=true;
+ voiceBusy=true; field('file').disabled=true; startVoice.disabled=true;submitIdea.disabled=true;logout.disabled=true;
  let stream;
- const unlock=()=>{clearTimeout(recordingTimer);stream?.getTracks().forEach(track=>track.stop());recorder=null;stopVoice.hidden=true;voiceBusy=false;startVoice.disabled=false;submitIdea.disabled=false;logout.disabled=false;};
+ const unlock=()=>{clearTimeout(recordingTimer);field('file').disabled=false;stream?.getTracks().forEach(track=>track.stop());recorder=null;stopVoice.hidden=true;startVoice.hidden=false;voiceBusy=false;startVoice.disabled=false;submitIdea.disabled=false;logout.disabled=false;};
  try{
   stream=await navigator.mediaDevices.getUserMedia({audio:true});
   const supported=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
@@ -34,12 +37,12 @@ startVoice.addEventListener('click',async()=>{
    const blob=new Blob(chunks,{type:mime});
    unlock();
    if(!blob.size||blob.size>10485760||!Object.hasOwn(formats,mime)){voiceStatus.textContent='Áudio vazio, incompatível ou acima de 10 MB. Grave novamente ou use Anexo.';return;}
-   clearRecording();field('file').value='';
+   clearRecording();clearAttachment();
    recording=new File([blob],'ideia.'+formats[mime],{type:mime});
    previewUrl=URL.createObjectURL(recording);preview.src=previewUrl;preview.hidden=false;clearVoice.hidden=false;
    voiceStatus.textContent='Gravação pronta. Ouça e envie quando quiser.';
   },{once:true});
-  capture.start();stopVoice.hidden=false;
+  capture.start();startVoice.hidden=true;stopVoice.hidden=false;
   voiceStatus.textContent='Gravando. Toque em Parar quando terminar.';
   recordingTimer=setTimeout(()=>{if(capture.state==='recording')capture.stop();},180000);
  }catch{unlock();voiceStatus.textContent='Não foi possível acessar o microfone. Confira a permissão ou use Anexo.';}
@@ -48,6 +51,43 @@ let pending=null, actor=null, installPrompt=null;
 const install=document.querySelector('#install'), help=document.querySelector('#install-help'), history=document.querySelector('#history');
 const fields=['company','category','title','description'];
 const field=name=>idea.elements.namedItem(name);
+function clearAttachment(){
+ field('file').value='';
+ attachment.hidden=true;
+ fileName.textContent='';
+}
+document.querySelector('#write').addEventListener('click',()=>field('description').focus());
+document.querySelector('#file-clear').addEventListener('click',()=>{
+ clearAttachment();
+ field('file').focus();
+});
+field('file').addEventListener('change',()=>{
+ const file=field('file').files[0];
+ if(!file){clearAttachment();return;}
+ if(!formats[file.type]||file.size>10485760||!file.size){
+  clearAttachment();
+  status.textContent='Escolha uma foto, PDF, DOCX ou áudio de até 10 MB.';
+  return;
+ }
+ clearRecording();
+ status.textContent='';
+ fileName.textContent=file.name;
+ attachment.hidden=false;
+});
+copyProtocol.addEventListener('click',async()=>{
+ if(!lastProtocol)return;
+ try{
+  await navigator.clipboard.writeText(lastProtocol);
+  status.textContent='Protocolo copiado.';
+ }catch{
+  status.textContent='Toque e segure o número acima para copiá-lo.';
+ }
+});
+function updateSubmission(){
+ for(const name of fields)field(name).disabled=!!pending;
+ document.querySelector('#write').disabled=!!pending;
+ submitIdea.textContent=pending?'Concluir envio do anexo':'Enviar ideia';
+}
 const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
 const hints={ideia:'Que problema observou? Qual é sua proposta?',dica:'Qual dica já funcionou e em que situação ela ajuda?',melhoria:'O que poderia mudar? Qual seria o benefício para o time?',oportunidade:'Qual oportunidade você identificou e qual pode ser o primeiro passo?'};
 const draftKey=()=> 'cip-ideas-draft:'+actor;
@@ -142,7 +182,8 @@ async function open(){
  select.replaceChildren(...entries.filter((_,i)=>responses[i].data===true).map(([id,name])=>new Option(name,id)));
  idea.hidden=!select.options.length;
  status.textContent=responses.every(result=>result.error)?'Conecte-se para verificar seu acesso.':idea.hidden?'Seu acesso ainda não está habilitado para uma operação. Procure a liderança da sua unidade.':'';
- if(!idea.hidden){restoreDraft();guide();history.hidden=false;void loadHistory();}
+ document.querySelector('#operation').hidden=select.options.length===1;
+ if(!idea.hidden){restoreDraft();updateSubmission();guide();history.hidden=false;void loadHistory();}
 }
 login.addEventListener('submit',async e=>{
  e.preventDefault();const button=login.querySelector('button');button.disabled=true;
@@ -153,30 +194,37 @@ login.addEventListener('submit',async e=>{
   login.reset();await open();
  }finally{button.disabled=false;}
 });
-logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();clearRecording();pending=null;historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
+logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();clearRecording();clearAttachment();lastProtocol=null;receipt.hidden=true;pending=null;updateSubmission();historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
 idea.addEventListener('submit',async e=>{
  e.preventDefault();const button=submitIdea;
  if(voiceBusy)return;
- const {company,category,title,description,file:attached}=Object.fromEntries(new FormData(idea));
- if(recording&&attached.size){status.textContent='Envie a gravação ou o arquivo selecionado. Remova um deles para continuar.';return;}
+ const {company,category,title,description}=Object.fromEntries(fields.map(name=>[name,field(name).value]));
+ const attached=field('file').files[0];
+ if(recording&&attached?.size){status.textContent='Envie a gravação ou o arquivo selecionado. Remova um deles para continuar.';return;}
  const file=recording||attached;
- const hasFile=file.size>0;
+ const hasFile=!!file?.size;
  if(!navigator.onLine){saveDraft();status.textContent='Sem conexão. O texto fica guardado nesta aba para você tentar novamente.';return;}
  if(pending&&!hasFile){status.textContent='Selecione o anexo da contribuição já registrada.';return;}
- if(!pending&&((!hasFile&&title.trim().length<5)||description.trim().length<15&&!hasFile)){status.textContent='Digite um título e dê mais detalhes ou inclua um anexo.';return;}
+ if(!pending&&!hasFile&&description.trim().length<15){status.textContent='Escreva pelo menos 15 caracteres, grave um áudio ou anexe um arquivo.';field('description').focus();return;}
  if(hasFile&&(!formats[file.type]||file.size>10485760)){status.textContent='Escolha uma foto, PDF, DOCX ou áudio de até 10 MB.';return;}
- button.disabled=true;logout.disabled=true;
+ button.disabled=true;logout.disabled=true;field('file').disabled=true;
+ status.textContent='Enviando sua ideia…';
  try{
   if(!pending){
-   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
+   const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(hasFile?(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'):(description.trim().split('\n')[0].slice(0,80).trim().length>=5?description.trim().split('\n')[0].slice(0,80).trim():'Ideia da equipe')),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id').single();
    if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
-   pending=data.id;guide();saveDraft();
+   pending=data.id;updateSubmission();guide();saveDraft();
   }
   if(hasFile){
    const {error}=await db.storage.from('cip-idea-files').upload(pending+'/'+formats[file.type],file,{contentType:file.type});
    if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pending+'. O anexo falhou. Você pode tentar novamente.';return;}
   }
-  status.textContent='Doquita: obrigado pela contribuição! Protocolo '+pending;pending=null;clearDraft();clearRecording();idea.reset();guide();button.textContent='Enviar contribuição';void loadHistory();
- }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;}
+  lastProtocol=pending;receiptId.textContent='Protocolo '+pending;receipt.hidden=false;
+  status.textContent='Obrigado pela contribuição! Acompanhe em Minhas contribuições.';
+  const companySelection=field('company').value;
+  pending=null;clearDraft();clearRecording();clearAttachment();idea.reset();
+  field('company').value=companySelection;
+  document.querySelector('#extra').open=false;updateSubmission();guide();void loadHistory();
+ }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;field('file').disabled=false;}
 });
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
