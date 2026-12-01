@@ -161,13 +161,36 @@ async function loadHistory(){
  historyRows=data||[];renderHistory();
  if(error)historyCount.textContent='Histórico indisponível no momento.';
 }
-addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;install.textContent='Instalar app';});
-addEventListener('appinstalled',()=>{install.hidden=true;help.hidden=true;installPrompt=null;});
+function showInstallHelp(visible){
+ help.hidden=!visible;
+ install.setAttribute('aria-expanded',String(visible));
+}
+addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();
+ installPrompt=event;
+});
+addEventListener('appinstalled',()=>{
+ install.hidden=true;
+ showInstallHelp(false);
+ installPrompt=null;
+});
 if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)install.hidden=true;
 install.addEventListener('click',async()=>{
- if(installPrompt){const prompt=installPrompt;installPrompt=null;install.textContent='Como instalar';await prompt.prompt();return;}
- help.hidden=false;
- help.textContent='No iPhone, abra no Safari e use Compartilhar → Adicionar à Tela de Início. No Android, abra no Chrome e use o menu ⋮ → Instalar app ou Adicionar à tela inicial.';
+ if(!installPrompt){
+  showInstallHelp(help.hidden);
+  return;
+ }
+ const prompt=installPrompt;
+ installPrompt=null;
+ showInstallHelp(false);
+ install.disabled=true;
+ try{
+  await prompt.prompt();
+ }catch{
+  showInstallHelp(true);
+ }finally{
+  install.disabled=false;
+ }
 });
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
