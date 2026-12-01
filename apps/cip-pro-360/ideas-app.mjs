@@ -198,12 +198,32 @@ install.addEventListener('click',async()=>{
 });
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
+const changePassword=document.querySelector('#change-password');
+changePassword.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const form=event.currentTarget,values=new FormData(form),button=form.querySelector('button');
+ const password=String(values.get('password'));
+ if(password!==values.get('confirmation')){status.textContent='As duas senhas precisam ser iguais.';return;}
+ button.disabled=true;
+ try{
+  const result=await db.functions.invoke('cip-admin',{body:{action:'complete_direct_password',password}});
+  if(result.error||result.data?.activated!==true){status.textContent='Não foi possível concluir a troca. Confira a senha ou entre novamente.';return;}
+  form.reset();
+  await db.auth.signOut({scope:'local'});
+  await open();
+  status.textContent='Senha atualizada. Entre com seu e-mail e a nova senha.';
+ }catch{status.textContent='A conexão falhou. Tente novamente.';}
+ finally{button.disabled=false;}
+});
 async function open(){
  const {data:{session}}=await db.auth.getSession();
  actor=session?.user.id??null;
- login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
+ changePassword.hidden=true;login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
  const entries=Object.entries(operations);
+ const pending=await db.rpc('cip_needs_initial_password');
+ if(pending.error){status.textContent='Não foi possível confirmar o primeiro acesso.';return;}
+ if(pending.data===true){changePassword.hidden=false;status.textContent='Crie sua senha antes de acessar a Central de Ideias.';return;}
  const permission=await db.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
  if(permission.error||permission.data!==true){status.textContent='A Central de Ideias não está liberada para sua conta. Procure a administração do CIP.';return;}
  const responses=await Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company})));
