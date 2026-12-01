@@ -2,7 +2,7 @@ import {createClient} from './supabase-js-2.57.0.mjs';
 const db=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable_m11Lb0v2t5Cp-BrooNWE6g_np421eYS',{auth:{storageKey:'cip-ideas-session-v1',detectSessionInUrl:false}});
 const login=document.querySelector('#login'), idea=document.querySelector('#idea'), status=document.querySelector('#status'), logout=document.querySelector('#logout');
 const operations={shopping_prohospital:'Varejo · Shopping Prohospital',distribuidora_prohospital:'Atacado · Distribuidora Prohospital'};
-const formats={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
+const formats={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm','image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
 let pending=null, actor=null, installPrompt=null;
 const install=document.querySelector('#install'), help=document.querySelector('#install-help'), history=document.querySelector('#history');
 const fields=['company','category','title','description'];
@@ -118,7 +118,7 @@ idea.addEventListener('submit',async e=>{
  if(!navigator.onLine){saveDraft();status.textContent='Sem conexão. O texto fica guardado nesta aba para você tentar novamente.';return;}
  if(pending&&!hasFile){status.textContent='Selecione o anexo da contribuição já registrada.';return;}
  if(!pending&&(title.trim().length<5||description.trim().length<15&&!hasFile)){status.textContent='Digite um título e dê mais detalhes ou inclua um anexo.';return;}
- if(hasFile&&(!formats[file.type]||file.size>10485760)){status.textContent='Escolha uma foto, PDF ou DOCX de até 10 MB.';return;}
+ if(hasFile&&(!formats[file.type]||file.size>10485760)){status.textContent='Escolha uma foto, PDF, DOCX ou áudio de até 10 MB.';return;}
  button.disabled=true;
  try{
   if(!pending){
