@@ -1,0 +1,1 @@
+alter table public.cip_user_invites add column archived_at timestamptz;
