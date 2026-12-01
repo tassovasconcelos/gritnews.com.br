@@ -459,7 +459,7 @@ async function mountTeamIdeas(host,actor,scope){
      if(!active())return;
      if(error||!files?.length){status.textContent=error?'Não foi possível consultar o anexo.':'Esta contribuição não tem anexo.';return;}
      for(const file of files){
-      if(!/^(jpg|png|webp|pdf|docx)$/.test(file.name))continue;
+      if(!/^(jpg|png|webp|pdf|docx|mp3|m4a|ogg|wav|webm)$/.test(file.name))continue;
       const result=await bucket.createSignedUrl(item.id+'/'+file.name,60,{download:'ideia-'+item.id+'.'+file.name});
       if(!active())return;
       if(!result.error){const link=el('a','Baixar '+file.name.toUpperCase());link.href=result.data.signedUrl;link.rel='noopener';entry.append(link);}
