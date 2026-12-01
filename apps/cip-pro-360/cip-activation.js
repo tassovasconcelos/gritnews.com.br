@@ -28,20 +28,22 @@ $('activationForm').addEventListener('submit',async event=>{
   $('activationForm').classList.add('hidden');
   $('activationReturn').classList.remove('hidden');
   $('activationStatus').textContent='Acesso ativado. Entre no CIP com sua conta GRIT.';
-  const permission=await client.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
-  if(!permission.error&&permission.data===true){
-   const destination='./ideias.html';
-   $('activationReturn').href=destination;
-   $('activationReturn').textContent='Abrir Central de Ideias';
-   $('activationStatus').textContent='Acesso ativado. Abra a Central de Ideias com sua conta.';
-   const {data:{session}}=await client.auth.getSession();
-   if(session){
-    const ideasClient=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable_m11Lb0v2t5Cp-BrooNWE6g_np421eYS',{auth:{storageKey:'cip-ideas-session-v1',detectSessionInUrl:false}});
-    const {error}=await ideasClient.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-    if(!error){location.replace(destination);return;}
+  try {
+   const permission=await client.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
+   if(!permission.error&&permission.data===true){
+    const destination='./ideias.html';
+    $('activationReturn').href=destination;
+    $('activationReturn').textContent='Abrir Central de Ideias';
+    $('activationStatus').textContent='Acesso ativado. Abra a Central de Ideias com sua conta.';
+    const {data:{session}}=await client.auth.getSession();
+    if(session){
+     const ideasClient=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable_m11Lb0v2t5Cp-BrooNWE6g_np421eYS',{auth:{storageKey:'cip-ideas-session-v1',detectSessionInUrl:false}});
+     const {error}=await ideasClient.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+     if(!error){location.replace(destination);return;}
+    }
    }
-  }
-  await client.auth.signOut({scope:'local'});
+  }catch{/* The accepted invitation remains valid if the Ideas shortcut is unavailable. */}
+  await client.auth.signOut({scope:'local'}).catch(()=>{});
  }catch{$('activationStatus').textContent='Ativação não concluída. Confira sua senha, a conexão e a validade do convite.';}
  finally{$('activationPassword').value='';$('activationConfirm').value='';button.disabled=false;}
 });
