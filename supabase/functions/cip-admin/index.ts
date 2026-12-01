@@ -78,7 +78,7 @@ Deno.serve(async(req:Request)=>{
     db.from('cip_profiles').select('user_id,role,active,pilot_modules,work_profile,excluded_at').order('created_at',{ascending:false}).limit(200),
     db.from('cip_memberships').select('user_id,company_id,role,active').limit(1000),
     db.from('cip_directory').select('user_id,email').limit(200),
-    db.from('cip_user_invites').select('id,email,role,companies,state,expires_at,created_at,pilot_modules,work_profile').order('created_at',{ascending:false}).limit(100),
+    db.from('cip_user_invites').select('id,email,role,companies,state,expires_at,created_at,pilot_modules,work_profile').is('archived_at',null).order('created_at',{ascending:false}).limit(100),
     db.from('cip_access_events').select('id,action,target_id,created_at').order('created_at',{ascending:false}).limit(30)
    ]);if([p,m,d,i,e].some(r=>r.error))return reply(503,{error:'directory_unavailable'});
    return reply(200,{users:(p.data??[]).map(u=>({...u,email:d.data?.find(v=>v.user_id===u.user_id)?.email??'Conta sem e-mail no diretório CIP',companies:m.data?.filter(v=>v.user_id===u.user_id&&v.active).map(v=>v.company_id)??[]})),invites:i.data,events:e.data});
@@ -106,6 +106,14 @@ Deno.serve(async(req:Request)=>{
    if(!uuid(body.invite_id))return reply(400,{error:'invalid_invitation'});
    const r=await db.rpc('cip_admin_extend_invite',{p_actor:auth.user.id,p_invite:body.invite_id});
    return r.error?reply(409,{error:'invitation_not_extended'}):reply(200,{extended:true,expires_at:r.data});
+  }
+  if(body.action==='archive_invite'){
+   if(!uuid(body.invite_id))return reply(400,{error:'invalid_invitation'});
+   const r=await db.from('cip_user_invites').update({archived_at:new Date().toISOString()})
+    .eq('id',body.invite_id).is('archived_at',null).in('state',['revoked','accepted']).select('id');
+   if(r.error||!r.data?.length)return reply(409,{error:'invitation_not_archived'});
+   await db.from('cip_access_events').insert({actor_id:auth.user.id,action:'invite_archived',details:{invitation:body.invite_id}});
+   return reply(200,{archived:true});
   }
   if(body.action==='revoke_invite'){
    if(!uuid(body.invite_id))return reply(400,{error:'invalid_invitation'});

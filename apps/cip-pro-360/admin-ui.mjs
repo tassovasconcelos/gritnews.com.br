@@ -11,8 +11,18 @@ export function mountAdmin({db,onDispose}){
  async function load(){if(loading||!live())return;loading=true;status.textContent='Consultando usuários e convites…';
   try{const data=await api({action:'list'});if(!live())return;users=data.users??[];invites=data.invites??[];
    host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc([u.work_profile?.first_name,u.work_profile?.last_name].filter(Boolean).join(' ')||u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.excluded_at?'Excluído do CIP':u.active?'Ativo':'Suspenso'}</span></div><p>${esc(u.email)} · ${esc(u.work_profile?.job==='logistica'?'Logística':ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p><p>${esc(u.work_profile?.workplace||'')} ${esc(u.work_profile?.department||'')}</p><p>${u.pilot_modules?.map(m=>esc(pilotModules[m])).join(' · ')||'Acesso anterior ao piloto'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':u.excluded_at?'':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Editar usuário</button>${!u.excluded_at?` <button type="button" class="btn secondary" data-admin-remove="${esc(u.user_id)}">Excluir do CIP</button>`:''}`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
-   host.querySelector('#cipAdminInvites').innerHTML=(data.invites??[]).map(i=>`<article class="card section"><strong>${esc(i.email)}</strong><p>${esc(ACCESS_ROLES[i.role])} · ${esc(i.state==='ready'&&Date.parse(i.expires_at)<Date.now()?'expirado':i.state)} · validade ${esc(new Date(i.expires_at).toLocaleString('pt-BR'))}</p>${i.state==='ready'||i.state==='pending'?`<button class="btn secondary" data-admin-revoke="${esc(i.id)}">Revogar convite</button>${i.state==='ready'?` <button class="btn secondary" data-admin-extend="${esc(i.id)}">Prorrogar por 1 hora</button>`:''}${i.state==='ready'?` <button class="btn secondary" data-admin-renew="${esc(i.id)}">Preparar novo link</button>`:''}`:''}</article>`).join('')||'<p>Nenhum convite preparado.</p>';
-   host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({user_excluded:'Usuário excluído do CIP',access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
+   host.querySelector('#cipAdminInvites').innerHTML=invites.map(i=>{
+    const open=['ready','pending'].includes(i.state);
+    const label=i.state==='ready'&&Date.parse(i.expires_at)<Date.now()?'Expirado':({ready:'Aguardando ativação',pending:'Em preparação',revoked:'Revogado',accepted:'Aceito'}[i.state]??i.state);
+    const account=i.state==='accepted'&&users.find(u=>u.email===i.email&&!u.excluded_at&&u.role!=='superadm');
+    return `<article class="card section"><strong>${esc(i.email)}</strong><p>${esc(ACCESS_ROLES[i.role])} · ${esc(label)} · validade ${esc(new Date(i.expires_at).toLocaleString('pt-BR'))}</p>
+     ${i.state!=='accepted'?`<button type="button" class="btn secondary" data-admin-renew="${esc(i.id)}">Revisar dados e preparar novo convite</button>`:''}
+     ${account?`<button type="button" class="btn secondary" data-admin-edit="${esc(account.user_id)}">Editar usuário</button>`:''}
+     ${open?`<button type="button" class="btn secondary" data-admin-revoke="${esc(i.id)}">Revogar convite</button>`:''}
+     ${i.state==='ready'?`<button type="button" class="btn secondary" data-admin-extend="${esc(i.id)}">Prorrogar por 1 hora</button>`:''}
+     <button type="button" class="btn secondary" data-admin-archive="${esc(i.id)}">${open?'Revogar e arquivar':'Arquivar convite'}</button></article>`;
+   }).join('')||'<p>Nenhum convite preparado.</p>';
+   host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({invite_archived:'Convite arquivado',user_excluded:'Usuário excluído do CIP',access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
    status.textContent='Até 200 usuários, 100 convites e 30 eventos recentes. Prorrogar soma 1 hora à validade atual; se venceu, conta a partir de agora. O link CIP permanece o mesmo. O acesso inicial da conta pode exigir novo link se a autenticação também expirou. Após gerar o link, use Preparar e-mail para abrir o convite no seu aplicativo de e-mail.';
   }catch{if(live())status.textContent='Não foi possível consultar a administração. Confira sua sessão e conexão.';}finally{loading=false;}
  }
@@ -61,6 +71,21 @@ ${workFields.map(([key,label,required])=>`<label>${label}<input name="${key}" va
  const click=async event=>{const b=event.target.closest('button');if(!b||!live())return;
   if(b.hasAttribute('data-admin-invite'))return form();
   if(b.hasAttribute('data-admin-refresh'))return load();
+  if(b.dataset.adminArchive){
+   const invite=invites.find(i=>i.id===b.dataset.adminArchive);
+   if(!invite)return;
+   const open=['ready','pending'].includes(invite.state);
+   if(!window.confirm(open?'Revogar o link e arquivar este convite?':'Arquivar este convite na lista?'))return;
+   b.disabled=true;
+   try{
+    if(open)await api({action:'revoke_invite',invite_id:invite.id});
+    await api({action:'archive_invite',invite_id:invite.id});
+    await load();
+    if(live())status.textContent='Convite arquivado. O histórico foi preservado.';
+   }catch{await load();if(live())status.textContent='O arquivamento não foi confirmado. Confira a lista e tente novamente.';}
+   finally{b.disabled=false;}
+   return;
+  }
   if(b.dataset.adminRenew){const invite=invites.find(i=>i.id===b.dataset.adminRenew);if(invite)return form(null,invite);}
   if(b.hasAttribute('data-admin-cancel'))return editor.replaceChildren();
   if(b.dataset.adminRemove){
