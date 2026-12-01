@@ -154,7 +154,22 @@ function renderHistory(){
   received.textContent='Recebida em '+new Date(row.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
   item.append(title,received,step);
   if(row.impact){const note=document.createElement('p');note.textContent='Devolutiva: '+row.impact;item.append(note);}
-  item.append(protocol);list.append(item);
+  const details=document.createElement('details'),caption=document.createElement('summary'),events=document.createElement('ol');
+  caption.textContent='Linha do tempo e mensagens';details.append(caption,events);
+  details.addEventListener('toggle',async()=>{
+   if(!details.open)return;
+   events.textContent='Carregando…';
+   const result=await db.from('cip_idea_events').select('kind,message,created_at').eq('idea_id',row.id)
+    .in('kind',['etapa','resposta','agradecimento']).order('id');
+   if(!details.open||!item.isConnected)return;
+   events.replaceChildren();
+   const add=value=>{const line=document.createElement('li');line.textContent=value;events.append(line);};
+   const time=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+   add('Recebida · '+time(row.created_at));
+   if(result.error){add('Não foi possível carregar as mensagens.');return;}
+   for(const event of result.data)add(time(event.created_at)+' · '+(event.kind==='etapa'?(labels[event.message]||event.message):'Mensagem da gestão: '+event.message));
+  });
+  item.append(protocol,details);list.append(item);
  }
 }
 search.addEventListener('input',renderHistory);stage.addEventListener('change',renderHistory);

@@ -526,13 +526,70 @@ async function mountTeamIdeas(host,actor,scope){
     if(result.error){events.append(el('li','Histórico indisponível.'));return;}
     for(const ev of result.data)events.append(el('li',dateText(ev.created_at)+' · '+({etapa:'Etapa',resposta:'Resposta da gestão',agradecimento:'Agradecimento',relevancia:'Relevância'}[ev.kind])+' · '+(labels[ev.message]||relevance[ev.message]||ev.message)));
    });
+   if(canReview){
+    const triage=el('details',''),entries=el('ol','');
+    triage.append(el('summary','Análise interna e encaminhamentos'),entries);
+    entry.append(triage);
+    const kinds={analise:'Análise',sugestao:'Sugestão',evolucao:'Evolução da ideia',parecer:'Parecer',triagem:'Triagem e encaminhamento'};
+    const priorities={baixa:'Baixa',normal:'Normal',alta:'Alta',urgente:'Urgente'};
+    triage.addEventListener('toggle',async()=>{
+     if(!triage.open)return;
+     entries.replaceChildren(el('li','Carregando histórico…'));
+     const result=await supabase.from('cip_idea_triage_events').select('kind,note,priority,category,assignee,created_at').eq('idea_id',item.id).order('id');
+     if(!triage.open||!active())return;
+     entries.replaceChildren();
+     if(result.error){entries.append(el('li','Histórico indisponível.'));return;}
+     if(!result.data.length){entries.append(el('li','Sem registros internos.'));return;}
+     for(const event of result.data){
+      const metadata=[event.category,priorities[event.priority],event.assignee?'Encaminhada no CIP':null].filter(Boolean);
+      const row=el('li','');
+      row.append(el('strong',kinds[event.kind]+' · '+dateText(event.created_at)),el('p',event.note));
+      if(metadata.length)row.append(el('small',metadata.join(' · ')));
+      entries.append(row);
+     }
+    });
+    if(profile?.role==='superadm'){
+     const review=el('form','');
+     review.innerHTML='<label>Tipo de registro <select name="kind"></select></label><label>Registro interno <textarea name="note" minlength="2" maxlength="4000" required></textarea></label><fieldset hidden><legend>Triagem</legend><label>Prioridade <select name="priority"></select></label><label>Categoria <input name="category" maxlength="100"></label><label>Diretor ou gestor responsável <select name="assignee"><option value="">Sem responsável por enquanto</option></select></label></fieldset><button type="submit" class="btn">Salvar no histórico</button><p role="status"></p>';
+     const fields=review.elements;
+     const kind=fields.namedItem('kind'),priority=fields.namedItem('priority'),assignee=fields.namedItem('assignee');
+     const category=fields.namedItem('category'),fieldset=review.querySelector('fieldset');
+     const feedback=review.querySelector('[role=status]');
+     for(const [key,label] of Object.entries(kinds))kind.add(new Option(label,key));
+     for(const [key,label] of Object.entries(priorities))priority.add(new Option(label,key,key==='normal',key==='normal'));
+     kind.addEventListener('change',async()=>{
+      const routing=kind.value==='triagem';
+      fieldset.hidden=!routing;category.required=routing;
+      if(!routing||assignee.options.length>1)return;
+      const result=await supabase.rpc('cip_idea_triage_people',{p_id:item.id});
+      if(result.error){feedback.textContent='Não foi possível consultar responsáveis.';return;}
+      assignee.replaceChildren(new Option('Sem responsável por enquanto',''));
+      for(const person of result.data)assignee.add(new Option(person.label,person.user_id));
+     });
+     review.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const submit=review.querySelector('button');submit.disabled=true;
+      const routing=kind.value==='triagem';
+      try{
+       const result=await supabase.rpc('cip_idea_triage_record',{p_id:item.id,p_kind:kind.value,
+        p_note:fields.namedItem('note').value,p_priority:routing?priority.value:null,
+        p_category:routing?category.value:null,p_assignee:routing?assignee.value||null:null});
+       if(result.error)throw result.error;
+       status.textContent='Registro interno salvo.';
+       await draw();
+      }catch{feedback.textContent='Não foi possível registrar. Confira os dados.';}
+      finally{submit.disabled=false;}
+     });
+     triage.append(review);
+    }
+   }
    if(canReview&&item.author!==actor){
     const reply=el('textarea','');reply.maxLength=1000;reply.placeholder='Escreva uma devolutiva';reply.setAttribute('aria-label','Devolutiva ao colaborador');
     const score=el('select','');score.setAttribute('aria-label','Relevância da ideia');score.add(new Option('Escolher relevância',''));
     for(const [id,label] of Object.entries(relevance))score.add(new Option(label,id));
     score.value=item.relevance||'';
     const controls=el('div','');
-    for(const [kind,label,input] of [['resposta','Responder',reply],['agradecimento','Agradecer',null],['relevancia','Salvar relevância',score]]){
+    for(const [kind,label,input] of [['resposta','Enviar mensagem ao autor',reply],['agradecimento','Agradecer',null],['relevancia','Salvar relevância',score]]){
      const action=el('button',label);action.type='button';controls.append(action);
      action.addEventListener('click',async()=>{
       action.disabled=true;
