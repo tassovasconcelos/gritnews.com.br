@@ -21,7 +21,7 @@ Deno.serve(async (request) => {
   }
 
   let step = "analysis";
-  let protocol: string;
+  let protocol = "";
   let summary = job.summary;
   let transcript = job.transcript;
   try {
@@ -69,6 +69,29 @@ Deno.serve(async (request) => {
     if (!data.recipient || !data.telegram) throw new Error();
     await save({ state: "sending", diagnostic: "delivery_unconfirmed" }, "processing");
   } catch {
+    if (protocol && !summary && data.recipient && data.telegram && !job.receipt_delivery_id) {
+      try {
+        // Reserve the receipt before calling Telegram so an ambiguous timeout is not retried.
+        await save({ receipt_delivery_id: "unconfirmed" }, "processing");
+        const response = await fetch("https://api.telegram.org/bot" + data.telegram + "/sendMessage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            chat_id: data.recipient,
+            text: "Doquita 360° · Ideia em áudio recebida\nProtocolo: " + protocol +
+              "\nO áudio foi registrado. A transcrição e o resumo estão pendentes.\nhttps://cip.gritnews.com.br/ideias.html",
+            link_preview_options: { is_disabled: true },
+            protect_content: true,
+          }),
+        });
+        const receipt = await response.json();
+        if (receipt.ok && receipt.result?.message_id) {
+          await save({ receipt_delivery_id: String(receipt.result.message_id) }, "processing");
+        } else if (receipt.ok === false && response.status >= 400 && response.status < 500) {
+          await save({ receipt_delivery_id: null }, "processing");
+        }
+      } catch { /* Keep the reservation when delivery cannot be confirmed. */ }
+    }
     try {
       await save({
         state: job.attempts >= 5 ? "failed" : "pending", diagnostic: step,
