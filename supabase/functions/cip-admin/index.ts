@@ -46,8 +46,33 @@ Deno.serve(async(req:Request)=>{
    const r=await db.rpc('cip_admin_accept_invite',{p_invite:i.id,p_token_hash:i.token_hash,p_user:auth.user.id,p_email:auth.user.email});
    return r.error?reply(409,{error:'invitation_not_accepted'}):reply(200,{accepted:true,...r.data});
   }
+  if(body.action==='complete_direct_password'){
+   const password=body.password;
+   if(typeof password!=='string'||password.length<12||new TextEncoder().encode(password).length>72)return reply(400,{error:'invalid_password'});
+   const pending=await client.rpc('cip_needs_initial_password');
+   if(pending.error||pending.data!==true)return reply(403,{error:'activation_not_pending'});
+   const updated=await client.auth.updateUser({password});
+   if(updated.error)return reply(400,{error:'password_not_changed'});
+   const revoked=await db.auth.admin.signOut(authorization.replace(/^Bearer /i,''),'global');
+   if(revoked.error)return reply(503,{error:'sessions_not_revoked'});
+   const complete=await db.rpc('cip_complete_direct',{p_user:auth.user.id});
+   return complete.error?reply(409,{error:'activation_not_completed'}):reply(200,{activated:true});
+  }
   const profile=await db.from('cip_profiles').select('role,active').eq('user_id',auth.user.id).single();
   if(profile.error||!profile.data?.active||profile.data.role!=='superadm')return reply(403,{error:'superadmin_required'});
+  if(body.action==='create_direct_ideas'){
+   const email=String(body.email??'').trim().toLowerCase();
+   const first=String(body.first_name??'').trim(),last=String(body.last_name??'').trim();
+   if(!validEmail(email)||!first||!last||first.length>120||last.length>120
+    ||!validAccess({role:'leitura',companies:body.companies}))return reply(400,{error:'invalid_direct_profile'});
+   const password='P!'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')+'z9';
+   const created=await db.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name:first+' '+last}});
+   if(created.error||!created.data.user)return reply(409,{error:created.error?.code??'account_not_created'});
+   const provision=await db.rpc('cip_admin_create_direct',{p_actor:auth.user.id,p_target:created.data.user.id,p_email:email,
+    p_companies:body.companies,p_work:{first_name:first,last_name:last,job:'leitura'}});
+   if(provision.error){await db.auth.admin.deleteUser(created.data.user.id);return reply(503,{error:'account_not_provisioned'});}
+   return reply(200,{email,temporary_password:password,access_url:origin+'/ideias.html'});
+  }
   if(body.action==='list'){
    const [p,m,d,i,e]=await Promise.all([
     db.from('cip_profiles').select('user_id,role,active,pilot_modules,work_profile').order('created_at',{ascending:false}).limit(200),

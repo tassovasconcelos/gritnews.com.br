@@ -2,7 +2,7 @@ import {escapeHtml as esc} from './agents-data.mjs';
 export const ACCESS_ROLES={diretoria:'Diretor · consulta',supervisor:'Supervisor · consulta',gestor:'Gerente · operação e revisão',analista:'Analista · consulta',vendedor:'Vendedor · operação',leitura:'Somente consulta'};
 const pilotModules={'radar-b2g':'Íris','ideias':'Central de Ideias','precos':'Marca-passo'};
 const companies={shopping_prohospital:'Shopping Prohospital',distribuidora_prohospital:'Distribuidora Prohospital'};
-export function adminFrame(){return `<section class="card section" id="cipAdmin"><h2>Administração de usuários</h2><p>Convide pessoas, defina o acesso por empresa e acompanhe as alterações.</p><p class="mini">Nesta fase, a permissão abrange a empresa selecionada. A restrição por loja depende da integração com os cadastros de filiais. Suspender aqui bloqueia somente o CIP.</p><button class="btn" data-admin-invite>＋ Preparar convite</button><button class="btn secondary" data-admin-refresh>Atualizar lista</button><p id="cipAdminStatus" role="status">Carregando usuários…</p><div id="cipAdminEditor"></div><div id="cipAdminUsers"></div><h3>Convites recentes</h3><div id="cipAdminInvites"></div><h3>Histórico de acessos</h3><div id="cipAdminEvents"></div></section>`;}
+export function adminFrame(){return `<section class="card section" id="cipAdmin"><h2>Administração de usuários</h2><p>Convide pessoas, defina o acesso por empresa e acompanhe as alterações.</p><p class="mini">Nesta fase, a permissão abrange a empresa selecionada. A restrição por loja depende da integração com os cadastros de filiais. Suspender aqui bloqueia somente o CIP.</p><button class="btn" data-admin-direct>Criar usuário da Central de Ideias</button> <button class="btn secondary" data-admin-invite>＋ Preparar convite</button><button class="btn secondary" data-admin-refresh>Atualizar lista</button><p id="cipAdminStatus" role="status">Carregando usuários…</p><div id="cipAdminEditor"></div><div id="cipAdminUsers"></div><h3>Convites recentes</h3><div id="cipAdminInvites"></div><h3>Histórico de acessos</h3><div id="cipAdminEvents"></div></section>`;}
 export function mountAdmin({db,onDispose}){
  const host=document.getElementById('cipAdmin');if(!host)return;
  let alive=true,users=[],invites=[],loading=false;const editor=host.querySelector('#cipAdminEditor'),status=host.querySelector('#cipAdminStatus');
@@ -75,6 +75,37 @@ ${workFields.map(([key,label,required])=>`<label>${label}<input name="${key}" va
    }catch{
     if(live())status.textContent='A remoção não foi confirmada. Atualize a lista e tente novamente.';
    }finally{b.disabled=false;}
+   return;
+  }
+  if(b.hasAttribute('data-admin-direct')){
+   editor.innerHTML=`<form class="card section"><h3>Criar usuário da Central de Ideias</h3>
+   <label>Nome<input name="first_name" required maxlength="120"></label>
+   <label>Sobrenome<input name="last_name" required maxlength="120"></label>
+   <label>E-mail corporativo<input name="email" type="email" required maxlength="254"></label>
+   <fieldset><legend>Empresa</legend>${Object.entries(companies).map(([key,label])=>`<label><input type="checkbox" name="companies" value="${key}"> ${label}</label>`).join('')}</fieldset>
+   <button class="btn" type="submit">Criar usuário</button> <button class="btn secondary" type="button" data-admin-cancel>Cancelar</button><p role="status"></p></form>`;
+   const form=editor.querySelector('form');form.elements.namedItem('first_name').focus();
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const values=new FormData(form),submit=form.querySelector('[type=submit]'),note=form.querySelector('[role=status]');
+    const scope=values.getAll('companies');
+    if(!scope.length){note.textContent='Selecione a empresa do colaborador.';return;}
+    submit.disabled=true;
+    try{
+     const result=await api({action:'create_direct_ideas',email:values.get('email'),first_name:values.get('first_name'),last_name:values.get('last_name'),companies:scope});
+     if(!live())return;
+     editor.innerHTML='<section class="card section"><h3>Usuário criado</h3><p>Entregue a senha temporária diretamente ao colaborador. Ela será exibida somente aqui.</p><label>Dados de primeiro acesso<textarea rows="5" readonly data-direct-details></textarea></label><button type="button" class="btn secondary" data-copy-direct>Copiar dados</button> <button type="button" class="btn secondary" data-admin-cancel>Fechar</button><p role="status"></p></section>';
+     editor.querySelector('[data-direct-details]').value=['Central de Ideias: '+result.access_url,'E-mail: '+result.email,'Senha temporária: '+result.temporary_password,'No primeiro acesso, escolha sua nova senha.'].join('\n');
+     await load();
+    }catch{if(live())note.textContent='Não foi possível criar o usuário. Confira se o e-mail já tem uma conta ou um convite anterior.';}
+    finally{submit.disabled=false;}
+   });
+   return;
+  }
+  if(b.hasAttribute('data-copy-direct')){
+   const details=editor.querySelector('[data-direct-details]');
+   try{await navigator.clipboard.writeText(details.value);editor.querySelector('[role=status]').textContent='Dados copiados.';}
+   catch{details.focus();details.select();}
    return;
   }
   if(b.dataset.adminEdit){const user=users.find(u=>u.user_id===b.dataset.adminEdit);if(user&&user.role!=='superadm')form(user);return;}

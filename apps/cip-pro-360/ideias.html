@@ -40,6 +40,10 @@ summary{display:list-item;padding:13px 0}
 <p><strong>Android (Chrome)</strong><br>Abra o menu ⋮ e toque em Instalar app ou Adicionar à tela inicial.</p>
 </div>
 <form id="login" hidden><label>E-mail corporativo<input name="email" required type="email" autocomplete="username"></label><label>Senha<input name="password" required type="password" autocomplete="current-password"></label><button>Entrar</button> <a href="./recuperar.html">Recuperar acesso</a></form>
+<form id="change-password" hidden><h2>Crie sua nova senha</h2>
+<label>Nova senha<input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+<label>Confirme a nova senha<input name="confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
+<button type="submit">Salvar nova senha</button></form>
 <form id="idea" hidden>
 <label id="operation">Operação<select name="company" required></select></label>
 <div class="actions" aria-label="Como enviar sua ideia">
