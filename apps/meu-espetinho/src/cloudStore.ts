@@ -72,21 +72,22 @@ async function profileMapFor(ids: string[]) {
 export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:boolean}={}): Promise<AppState | null> {
   if (!supabase) return null;
   if(seed)await ensureSeedProducts(tenantId);
-  const [tenantRes, categoriesRes, productsRes, ordersRes, itemsRes, customersRes] = await Promise.all([
-    supabase.from('tenants').select('name,address,phone,logo_url').eq('id', tenantId).single(),
+  const [tenantRes, categoriesRes, productsRes, ordersRes, itemsRes, customersRes, adjustmentsRes] = await Promise.all([
+    supabase.from('tenants').select('name,address,phone,logo_url,happy_hour_enabled').eq('id', tenantId).single(),
     supabase.from('categories').select('id,name').eq('tenant_id', tenantId),
-    supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty').eq('tenant_id', tenantId).order('created_at'),
+    supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty,item_kind,happy_hour,happy_hour_price').eq('tenant_id', tenantId).order('created_at'),
     supabase.from('orders').select('id,label,status,opened_at,closed_at,customer_id,assigned_to,opened_by,closed_by,close_requested_at,total,discount,service_fee,service_percent,service_waived_by').eq('tenant_id', tenantId).in('status',['open','closed']).order('opened_at', { ascending: false }),
-    supabase.from('order_items').select('order_id,product_id,product_name,unit_price,quantity,created_at').eq('tenant_id', tenantId),
+    supabase.from('order_items').select('order_id,product_id,product_name,unit_price,quantity,created_at,item_kind').eq('tenant_id', tenantId),
     supabase.from('customers').select('id,name,phone').eq('tenant_id', tenantId),
+    supabase.rpc('me_extra',{a:'adjustments_map',s:tenantId}),
   ]);
-  if (tenantRes.error || productsRes.error || ordersRes.error || itemsRes.error) return null;
+  if (tenantRes.error || productsRes.error || ordersRes.error || itemsRes.error || adjustmentsRes.error) return null;
   const categoryMap = new Map((categoriesRes.data || []).map((c: any) => [c.id, c.name]));
   const customerMap = new Map((customersRes.data || []).map((c: any) => [c.id, c]));
   const userIds=(ordersRes.data||[]).flatMap((o:any)=>[o.assigned_to,o.opened_by,o.closed_by]).filter(Boolean) as string[];
   const names=await profileMapFor(userIds);
   const products: Product[] = (productsRes.data || []).map((p: any) => ({
-    id:p.id,name:p.name,price:Number(p.price),category:categoryMap.get(p.category_id)||'Outros',active:Boolean(p.active),
+    id:p.id,name:p.name,basePrice:Number(p.price),price:Number(p.happy_hour?p.happy_hour_price??p.price:p.price),itemKind:p.item_kind,happyHour:p.happy_hour,category:categoryMap.get(p.category_id)||'Outros',active:Boolean(p.active)&&(!p.happy_hour||!!(tenantRes.data as any)?.happy_hour_enabled),catalogActive:Boolean(p.active),
     stockQty:Number(p.stock_qty||0),cost:p.cost==null?undefined:Number(p.cost),description:p.description||undefined,imageUrl:p.image_url||undefined,
   }));
   const items = itemsRes.data || [];
@@ -96,7 +97,7 @@ export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:bool
       id: o.id,label:o.label,customer:customer?.name||o.label,customerId:customer?.id,customerPhone:customer?.phone||undefined,
       source:customer?'customer':o.label.toLowerCase().startsWith('mesa ')?'table':'free',assignedTo:o.assigned_to||undefined,assignedName:o.assigned_to?names.get(o.assigned_to):undefined,
       openedBy:o.opened_by||undefined,openedByName:o.opened_by?names.get(o.opened_by):undefined,closedBy:o.closed_by||undefined,closedByName:o.closed_by?names.get(o.closed_by):undefined,
-      total:Number(o.total),discount:Number(o.discount),serviceFee:Number(o.service_fee),servicePercent:Number(o.service_percent),serviceWaived:!!o.service_waived_by,openedAt:o.opened_at,closeRequestedAt:o.close_requested_at||undefined,closedAt:o.closed_at||undefined,status:o.status==='closed'?'paid':'open',items:items.filter((i:any)=>i.order_id===o.id).map((i:any)=>({productId:i.product_id||`legacy-${o.id}-${i.product_name}`,name:i.product_name,qty:Number(i.quantity),unitPrice:Number(i.unit_price),createdAt:i.created_at||o.opened_at})),
+      total:Number(((adjustmentsRes.data as any)?.orders||[]).find((a:any)=>a.id===o.id)?.total??o.total),originalTotal:Number(o.total),discount:Number(o.discount),serviceFee:Number(o.service_fee),servicePercent:Number(o.service_percent),serviceWaived:!!o.service_waived_by,openedAt:o.opened_at,closeRequestedAt:o.close_requested_at||undefined,closedAt:o.closed_at||undefined,status:o.status==='closed'?'paid':'open',items:items.filter((i:any)=>i.order_id===o.id).map((i:any)=>({productId:i.product_id||`legacy-${o.id}-${i.product_name}`,name:i.product_name,kind:i.item_kind,qty:Number(i.quantity),unitPrice:Number(i.unit_price),createdAt:i.created_at||o.opened_at})),
     } as Order;
   });
   const tenant = tenantRes.data as any;

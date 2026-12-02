@@ -39,7 +39,8 @@ test('central: consulta ambas as carteiras com paginação e rejeita perfil comu
  test('suporte: abrir catálogo vazio não cadastra amostras nem altera o cliente',async()=>{
  const code=fs.readFileSync(new URL('../../../apps/meu-espetinho/src/cloudStore.ts',import.meta.url),'utf8');
  const compiled=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
- let writes=0;const client={from(table){const q={select(){return q},eq(){return q},order(){return q},in(){return q},limit(){return q},single:async()=>({data:{name:'Cliente vazio'}}),then(resolve){return Promise.resolve({data:table==='tenants'?{name:'Cliente vazio'}:[],error:null}).then(resolve)},insert(){writes++;throw new Error('unexpected_write')}};return q;}};
+ let writes=0;const client={rpc:async(name,args)=>{assert.equal(name,'me_extra');assert.equal(args.a,'adjustments_map');assert.equal(args.s,id);return {data:{orders:[]},error:null}},from(table){const q={select(){return q},eq(){return q},order(){return q},in(){return q},limit(){return q},single:async()=>({data:{name:'Cliente vazio'}}),then(resolve){return Promise.resolve({data:table==='tenants'?{name:'Cliente vazio'}:[],error:null}).then(resolve)},insert(){writes++;throw new Error('unexpected_write')}};return q;}};
  const m={exports:{}};new Function('exports','require',compiled)(m.exports,()=>({supabase:client}));
  const result=await m.exports.hydrateCloudState(id,{seed:false});assert.equal(writes,0);assert.deepEqual(result.products,[]);assert.equal(result.settings.businessName,'Cliente vazio');
  });
+
