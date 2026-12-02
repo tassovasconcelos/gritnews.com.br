@@ -13,7 +13,7 @@
     "android": "npm run mobile:sync && npx cap open android",
     "ios": "npm run mobile:sync && npx cap open ios",
     "test:fiscal": "node --test scripts/fiscal.test.mjs",
-    "test:waiter": "node --test scripts/waiter.test.mjs scripts/operation-team.test.mjs scripts/mobile.test.mjs scripts/account-review.test.mjs scripts/password-session.test.mjs scripts/open-orders.test.mjs scripts/service-charge.test.mjs scripts/partial-payments.test.mjs scripts/partial-ui.test.mjs scripts/extras.test.mjs scripts/partial-print.test.mjs"
+    "test:waiter": "node --test scripts/waiter.test.mjs scripts/operation-team.test.mjs scripts/mobile.test.mjs scripts/account-review.test.mjs scripts/password-session.test.mjs scripts/open-orders.test.mjs scripts/service-charge.test.mjs scripts/partial-payments.test.mjs scripts/partial-ui.test.mjs scripts/extras.test.mjs scripts/partial-print.test.mjs scripts/management-adjustments.test.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^7.0.0",

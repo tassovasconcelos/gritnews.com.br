@@ -13,6 +13,7 @@ export type Product = {
 export type OrderItem = {kind?:string; productId: string; name: string; qty: number; unitPrice: number; createdAt?: string };
 export type OrderSource = 'table' | 'customer' | 'free';
 export type Order = {
+  coverWaived?:boolean;
   id: string;
   label: string;
   customer?: string;
