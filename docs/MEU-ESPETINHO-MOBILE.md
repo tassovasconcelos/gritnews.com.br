@@ -42,3 +42,15 @@ Em Configurações na web, ou Mais no gestor mobile, definir a taxa de serviço 
 A faixa Mesas e comandas abertas permanece disponível durante a operação. Toque na conta para alternar ou em + Nova comanda para abrir outra mesa, comanda ou atendimento identificado por cliente. Nova venda na web limpa a seleção anterior. Trocar de conta no garçom retorna à inclusão de produtos, sem carregar o formulário de recebimento da conta anterior. Contas encerradas por outra pessoa saem da lista após atualização.
 
 Aplicar service-charge.sql antes de publicar este frontend; o script preserva a validação fiscal e a conferência idempotente. Habilitar a taxa no cliente somente depois de verificar os novos arquivos publicados. Os testes de serviço cobrem autorização, cálculo, arredondamento, recibo, fechamento, estoque, revisão e alterações concorrentes de percentual.
+
+## Pagamentos parciais
+
+No fechamento da mesa, comanda ou cliente: Vai ser pago parcial? → Sim → informar valor efetivamente recebido e forma → Registrar pagamento parcial. O valor precisa ser positivo e menor que o saldo; para quitar, usar o fechamento final. Parciais em dinheiro registram o valor líquido destinado à conta, sem cálculo de troco nessa etapa. O troco é calculado no recebimento final.
+
+A conta continua aberta, novos produtos recalculam o saldo, e o cupom/pré-conta informa os parciais e o residual. Parciais não geram baixa de estoque nem obrigação fiscal até encerrar a conta. O financeiro registra o dinheiro na data do recebimento; faturamento da venda permanece na data do fechamento. A soma de parciais e recebimento final coincide com o total, sem duplicação.
+
+Em Minhas contas, o garçom acompanha seus parciais. Em Conferir contas, a gestão confere cada parcial e o recebimento final separadamente. Os resumos de conferência final excluem os parciais já recebidos. Conferir não gera novo recebimento. A lista mostra até os últimos 100 registros do filtro, com opção de somente pendentes na gestão.
+
+Depois de um resultado incerto, Confirmar último parcial usa a mesma identificação para impedir duplicação, inclusive ao voltar à tela na mesma aba. Revisar o histórico antes de registrar outro valor. Valores recebidos acima de um total reduzido bloqueiam o fechamento e exigem conferência da gestão. Não há estorno automático. Conta com parciais deve ter o residual quitado por dinheiro, PIX ou cartão; fiado não é liberado nesse fluxo.
+
+Aplicar partial-payments.sql após service-charge.sql e antes do novo frontend. Não reaplicar scripts antigos sobre a nova versão da API. Testes: partial-payments.test.mjs e teste transacional real com rollback em audit/partial-payments-hosted.sql.
