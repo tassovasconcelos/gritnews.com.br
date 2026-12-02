@@ -119,8 +119,8 @@ export function renderReceipt(d: ReceiptData, p: ReceiptPreferences): string {
   const content = `${p.showLogo && safeLogo(p.logoUrl) ? `<img alt="Logo" src="${esc(safeLogo(p.logoUrl))}">` : ""}<pre>${receiptLines(d, p).map(esc).join("\n")}</pre>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Recibo não fiscal</title><style>@page{size:${width}mm ${height}mm;margin:3mm}body{margin:0;color:#111;font: ${size}px monospace}section{width:${width - 6}mm;break-after:page}section:last-child{break-after:auto}img{display:block;max-width:40mm;max-height:25mm;margin:auto}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body>${Array.from({ length: Math.max(1, Math.min(3, p.copies || 1)) }, () => `<section>${content}</section>`).join("")}</body></html>`;
 }
-export async function printReceipt(d: ReceiptData, p: ReceiptPreferences) {
-  const w = window.open("", "_blank", "width=440,height=760");
+export async function printReceipt(d: ReceiptData, p: ReceiptPreferences, targetWindow?: Window) {
+  const w = targetWindow || window.open("", "_blank", "width=440,height=760");
   if (!w)
     throw new Error(
       "Permita a abertura da janela de impressão neste navegador.",
