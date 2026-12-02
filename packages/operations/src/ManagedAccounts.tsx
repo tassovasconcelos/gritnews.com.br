@@ -6,6 +6,7 @@ import type { OperationApp } from './SettingsPanel';
 
 type Account = { user_id: string; email: string; full_name: string; role: string; active: boolean; protected: boolean; email_confirmed: boolean; last_sign_in_at: string | null; password_required: boolean; temporary_expires_at: string | null };
 const roleNames: Record<string, string> = { owner: 'Proprietário', manager: 'Gerente', cashier: 'Caixa', attendant: 'Garçom', stockist: 'Estoque', viewer: 'Consulta' };
+const invalidRefreshSession=(error:unknown)=>/refresh_token|invalid refresh token/i.test(String((error as any)?.code||'')+' '+String((error as any)?.message||''));
 const errorText: Record<string, string> = {
   account_exists_use_link: 'Esta conta já existe. Vincule pela equipe; para trocar a senha use a ação de redefinição.',
   protected_account: 'Esta conta administrativa é protegida. Use a recuperação de acesso da própria conta.',
@@ -75,10 +76,12 @@ export function AdminAccounts({ client, app, scopeId, onChanged }: { client: any
 }
 
 export function ManagedPasswordGate({ client, children }: { client: any; children: ReactNode }) {
-  const [state, setState] = useState<'checking' | 'ready' | 'required' | 'login' | 'expired' | 'error'>('checking');
+  const [state, setState] = useState<'checking' | 'ready' | 'required' | 'login' | 'expired' | 'error' | 'saved'>('checking');
   const version = useRef(0);
+  const passwordChange = useRef<'idle' | 'saving' | 'saved'>('idle');
   const operational = /^\/(app|admin|login|reset-password|auth|homologacao-gateway)(\/|$)/.test(location.pathname);
   async function check() {
+    if(passwordChange.current!=='idle')return;
     if (!client || !operational) { setState('ready'); return; }
     const current = ++version.current;
     try {
@@ -88,7 +91,7 @@ export function ManagedPasswordGate({ client, children }: { client: any; childre
       const status = await withOperationDeadline(accountAction(client, { action: 'status' }));
       if (current !== version.current) return;
       setState(status.expired ? 'expired' : !status.fresh_session ? 'login' : status.required ? 'required' : 'ready');
-    } catch { if (current === version.current) setState('error'); }
+    } catch(error) { if (current === version.current) setState(invalidRefreshSession(error)?'login':'error'); }
   }
   useEffect(() => {
     void check(); if (!client || !operational) return;
@@ -98,10 +101,18 @@ export function ManagedPasswordGate({ client, children }: { client: any; childre
   }, [client, operational]);
   if (!operational || state === 'ready') return <>{children}</>;
   if (state === 'checking') return <div className="ops-panel ops-invite" role="status">Conferindo a segurança do seu acesso...</div>;
+  if (state === 'saved') return <main className="ops-panel ops-invite"><h1>Senha salva com sucesso</h1><p>Entre novamente com a nova senha para continuar na sua operação.</p><a className="ops-primary" href={location.pathname+location.search}>Entrar com a nova senha</a></main>;
   if (state === 'required') return <PasswordSetup minLength={12} describeError={error => error instanceof Error ? error.message : 'Não foi possível salvar a senha. Tente novamente.'} client={{ auth: { updateUser: async ({ password }) => {
-    try { await accountAction(client, { action: 'complete', new_password: password }); const r = await client.auth.refreshSession(); if (r.error) throw r.error; return { error: null }; }
-    catch (error) { return { error }; }
-  } } }} onDone={() => { setState('checking'); void check(); }} />;
-  return <main className="ops-panel ops-invite"><h1>{state === 'login' ? 'Entre novamente na sua conta' : state === 'expired' ? 'Solicite uma nova senha temporária' : 'Não foi possível conferir seu acesso'}</h1><p>{state === 'login' ? 'Esta sessão é anterior à redefinição de senha. Saia e entre novamente com a senha atual da conta. Se recebeu uma senha temporária, use-a para criar sua senha pessoal.' : state === 'expired' ? 'A validade terminou. Peça ao Super Admin uma nova senha para continuar.' : 'Confira sua conexão e tente novamente.'}</p>{state === 'error' && <button onClick={() => { setState('checking'); void check(); }}>Tentar novamente</button>}<button onClick={async () => { await client.auth.signOut(); location.assign(location.pathname + location.search); }}>Sair e entrar novamente</button></main>;
+    passwordChange.current='saving';version.current++;
+    try {
+      await accountAction(client, { action: 'complete', new_password: password });
+      passwordChange.current='saved';
+      // The server password update can revoke the old refresh token. Start a new
+      // login instead of treating a refresh failure as a failed password save.
+      try { await withOperationDeadline(client.auth.signOut({scope:'local'})); } catch { /* Password was already confirmed; local logout is best effort. */ }
+      return { error: null };
+    } catch (error) { passwordChange.current='idle';if(invalidRefreshSession(error)){setState('login');return {error:new Error('Sua sessão expirou. Entre novamente para alterar a senha.')}}return { error }; }
+  } } }} onDone={() => { setState('saved'); }} />;
+  return <main className="ops-panel ops-invite"><h1>{state === 'login' ? 'Entre novamente na sua conta' : state === 'expired' ? 'Solicite uma nova senha temporária' : 'Não foi possível conferir seu acesso'}</h1><p>{state === 'login' ? 'Esta sessão é anterior à redefinição de senha. Saia e entre novamente com a senha atual da conta. Se recebeu uma senha temporária, use-a para criar sua senha pessoal.' : state === 'expired' ? 'A validade terminou. Peça ao Super Admin uma nova senha para continuar.' : 'Confira sua conexão e tente novamente.'}</p>{state === 'error' && <button onClick={() => { setState('checking'); void check(); }}>Tentar novamente</button>}<button onClick={async () => { await client.auth.signOut({scope:'local'}); location.assign(location.pathname + location.search); }}>Sair e entrar novamente</button></main>;
 }
 
