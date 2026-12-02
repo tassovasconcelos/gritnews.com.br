@@ -140,7 +140,7 @@ begin
   return jsonb_build_object('page',pg,'rows',coalesce((select jsonb_agg(x order by x.closed_at desc,x.id) from (
    select ord.id,ord.label,ord.total original_total,ord.service_fee,ord.closed_at,ord.settlement_status,c.name customer_name,
     coalesce(adj.adjusted_total,ord.total) adjusted_total,coalesce(adj.discount_amount,0) discount_amount,coalesce(adj.refunded_amount,0) refunded_amount,
-    coalesce(adj.service_removed,false) service_removed,coalesce(adj.cover_removed,false) cover_removed,adj.reason,case when ord.status='open' then greatest(0,(select coalesce(sum(amount),0) from private.me_account_partials where tenant_id=s and order_id=ord.id)-(private.me_service_quote(s,ord.id,false)->>'total')::numeric) else 0 end overpaid,
+    coalesce(adj.service_removed,false) service_removed,(coalesce(adj.cover_removed,false) or ord.cover_waived_by is not null) cover_removed,adj.reason,case when ord.status='open' then greatest(0,(select coalesce(sum(amount),0) from private.me_account_partials where tenant_id=s and order_id=ord.id)-(private.me_service_quote(s,ord.id,false)->>'total')::numeric) else 0 end overpaid,
     (select coalesce(sum(i.total),0) from public.order_items i where i.tenant_id=s and i.order_id=ord.id and i.item_kind='cover') cover_amount
    from public.orders ord left join public.customers c on c.tenant_id=s and c.id=ord.customer_id
    left join private.me_closed_adjustments adj on adj.tenant_id=s and adj.order_id=ord.id
@@ -209,8 +209,8 @@ begin
     case when ord.status='open' then (private.me_service_quote(s,ord.id,false)->>'total')::numeric else coalesce(adj.adjusted_total,ord.total) end adjusted_total,
     case when ord.status='open' then (private.me_service_quote(s,ord.id,false)->>'serviceFee')::numeric else ord.service_fee end service_fee,
     coalesce(adj.discount_amount,0) discount_amount,coalesce(adj.refunded_amount,0) refunded_amount,coalesce(adj.credit_relief,0) credit_relief,
-    case when ord.status='open' then ord.service_waived_by is not null else coalesce(adj.service_removed,false) end service_removed,
-    coalesce(adj.cover_removed,false) cover_removed,adj.reason,case when ord.status='open' then greatest(0,(select coalesce(sum(amount),0) from private.me_account_partials where tenant_id=s and order_id=ord.id)-(private.me_service_quote(s,ord.id,false)->>'total')::numeric) else 0 end overpaid,
+    case when ord.status='open' then ord.service_waived_by is not null else coalesce(adj.service_removed,false) or ord.service_waived_by is not null end service_removed,
+    (coalesce(adj.cover_removed,false) or ord.cover_waived_by is not null) cover_removed,adj.reason,case when ord.status='open' then greatest(0,(select coalesce(sum(amount),0) from private.me_account_partials where tenant_id=s and order_id=ord.id)-(private.me_service_quote(s,ord.id,false)->>'total')::numeric) else 0 end overpaid,
     (select coalesce(sum(oi.total),0) from public.order_items oi where oi.tenant_id=s and oi.order_id=ord.id and oi.item_kind='cover') cover_amount
    from public.orders ord left join public.customers c on c.id=ord.customer_id and c.tenant_id=s left join private.me_closed_adjustments adj on adj.order_id=ord.id and adj.tenant_id=s
    where ord.tenant_id=s and ord.status in ('open','closed') and (status_filter='all' or ord.status=status_filter)
