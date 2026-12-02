@@ -23,6 +23,10 @@ export type ReceiptData = {
   total: number;
   payment: string;
   operator?: string;
+  documentTitle?: string;
+  customer?: string;
+  status?: string;
+  discount?: number;
 };
 export const defaultPreferences: ReceiptPreferences = {
   businessName: "",
@@ -61,12 +65,13 @@ export const safeLogo = (url: string) => {
 export function receiptLines(d: ReceiptData, p: ReceiptPreferences): string[] {
   return [
     p.businessName,
-    "RECIBO NÃO FISCAL",
+    d.documentTitle || "RECIBO NÃO FISCAL",
     "Não substitui a NFC-e obrigatória.",
     ...(p.showAddress && p.address ? [p.address] : []),
     ...(p.showPhone && p.phone ? [`Contato: ${p.phone}`] : []),
     ...(p.showTaxId && p.taxId ? [`CPF/CNPJ: ${p.taxId}`] : []),
     d.label,
+    ...(d.customer ? [`Cliente: ${d.customer}`] : []),
     new Date(d.date).toLocaleString("pt-BR"),
     ...(d.id ? [`Venda: ${d.id}`] : []),
     "",
@@ -75,8 +80,10 @@ export function receiptLines(d: ReceiptData, p: ReceiptPreferences): string[] {
         `${i.quantity.toLocaleString("pt-BR")} ${i.unit || "x"} ${i.name} • ${currency(i.unitPrice)} = ${currency(i.quantity * i.unitPrice)}`,
     ),
     "",
+    ...(d.discount ? [`Desconto: ${currency(d.discount)}`] : []),
     `TOTAL: ${currency(d.total)}`,
     `Pagamento: ${d.payment}`,
+    ...(d.status ? [d.status] : []),
     ...(p.showOperator && d.operator ? [`Atendimento: ${d.operator}`] : []),
     p.footer,
   ];

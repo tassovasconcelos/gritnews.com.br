@@ -1,13 +1,14 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {mobileCall,mobileError} from './mobileApi';
-export function useMobileData<T>(client:any,scope:string,action:string,payload:Record<string,unknown>={}){
+import {accountCall} from './accountApi';
+export function useMobileData<T>(client:any,scope:string,action:string,payload:Record<string,unknown>={},api:'mobile'|'account'='mobile'){
  const[data,setData]=useState<T|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[updatedAt,setUpdatedAt]=useState('');
  const version=useRef(0),mounted=useRef(true);const payloadKey=JSON.stringify(payload);
  const refresh=useCallback(async()=>{const current=++version.current;setLoading(true);
-  try{const next=await mobileCall<T>(client,action,scope,JSON.parse(payloadKey));if(mounted.current&&version.current===current){setData(next);setError('');setUpdatedAt(new Date().toISOString());}return next;}
+  try{const next=await (api==='account'?accountCall<T>:mobileCall<T>)(client,action,scope,JSON.parse(payloadKey));if(mounted.current&&version.current===current){setData(next);setError('');setUpdatedAt(new Date().toISOString());}return next;}
   catch(e){if(mounted.current&&version.current===current)setError(mobileError(e));return null;}
   finally{if(mounted.current&&version.current===current)setLoading(false)}
- },[client,scope,action,payloadKey]);
+ },[client,scope,action,payloadKey,api]);
  useEffect(()=>{mounted.current=true;setData(null);setError('');void refresh();
   const onFocus=()=>{if(document.visibilityState==='visible')void refresh()};
   const timer=setInterval(onFocus,30000);window.addEventListener('focus',onFocus);document.addEventListener('visibilitychange',onFocus);
