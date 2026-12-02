@@ -66,3 +66,9 @@ Comandas na web, ou Conferir contas no gestor → Comandas fechadas · ajustes. 
 Contas fiadas exigem conciliação do crédito e não são ajustadas por este fluxo. A alteração não cancela/reemite documento fiscal. Fiscal emitido deve ser tratado no fluxo fiscal próprio. Impressora física, instalação e envio efetivo WhatsApp exigem validação separada.
 
 Aplicar operation-extras.sql após partial-payments.sql, antes do frontend. Não reaplicar APIs antigas sobre esta versão.
+
+## Impressão parcial de consumo
+
+Cada comanda aberta tem Imprimir parcial na faixa de contas e no cartão da lista, tanto na web como no garçom; também está dentro do atendimento e na lista de contas abertas do gestor. Um clique reserva a janela de impressão e consulta a pré-conta atual no servidor. O documento informa itens, quantidades, valores, couvert, taxa de serviço, pagamentos parciais registrados e saldo restante. Identifica PARCIAL DE CONSUMO — NÃO FISCAL, horário de emissão e conta aberta.
+
+Imprimir não encerra nem solicita fechamento, não registra recebimento e não altera itens ou estoque. O cliente confere e a equipe corrige pelo atendimento existente, respeitando as permissões. Depois da correção, imprimir novamente consulta novos dados. Se o navegador bloquear a janela, há Abrir prévia da conta como alternativa. Cancelar a impressão não muda a comanda. Impressão física depende da impressora configurada no aparelho e não foi executada durante os testes.
