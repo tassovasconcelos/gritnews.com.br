@@ -1,4 +1,4 @@
-import {withOperationDeadline,type ReceiptData,type ReceiptPreferences,defaultPreferences} from '@gritnews/operations';
+import {withOperationDeadline,loadPreferences,type ReceiptData,type ReceiptPreferences,defaultPreferences} from '@gritnews/operations';
 import type {MobileItem} from './mobileApi';
 export const paymentLabels:Record<string,string>={cash:'Dinheiro',pix:'PIX',credit_card:'Cartão de crédito',debit_card:'Cartão de débito',other:'Outro'};
 export const reviewLabels:Record<string,string>={legacy:'Registro anterior',open:'Conta aberta',pending:'Pendente de conferência',approved:'Conferida',disputed:'Divergência apontada'};
@@ -15,3 +15,9 @@ export function accountDocument(r:AccountReceipt):{data:ReceiptData;preferences:
  status:[Number(r.creditRelief)>0?`Abatido do fiado: R$ ${Number(r.creditRelief).toFixed(2).replace('.',',')} (sem recebimento)`:'',Number(r.adjustmentDiscount)>0?`Total original: R$ ${Number(r.originalTotal).toFixed(2).replace('.',',')} · Ajuste: R$ ${Number(r.adjustmentDiscount).toFixed(2).replace('.',',')} · Devolução pendente: R$ ${Number(r.refundPending).toFixed(2).replace('.',',')} · Devolvido: R$ ${Number(r.refunded).toFixed(2).replace('.',',')}`:'',r.coverRemoved?'Couvert dispensado pela gestão':'',r.adjustmentReason||'',...(r.partialPayments||[]).map(p=>`Parcial ${new Date(p.date).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} · ${paymentLabels[p.method]||p.method}: R$ ${Number(p.amount).toFixed(2).replace('.',',')}`),(!r.closedAt||r.partialPayments?.length)?`Já pago: R$ ${Number(r.paid??0).toFixed(2).replace('.',',')} · Saldo restante: R$ ${Number(r.remaining??r.total).toFixed(2).replace('.',',')}`:'',reviewLabels[r.reviewStatus]||r.reviewStatus,r.received!=null?`Valor recebido: R$ ${Number(r.received).toFixed(2).replace('.',',')}`:'',Number(r.changeDue)>0?`Troco: R$ ${Number(r.changeDue).toFixed(2).replace('.',',')}`:'',r.reviewNote||''].filter(Boolean).join(' · ')},
  preferences:{...defaultPreferences,businessName:r.businessName,logoUrl:r.logoUrl||'',footer:'Obrigado pela preferência!'}
 };}
+
+export async function loadAccountDocument(client:any,scope:string,receipt:AccountReceipt){
+ const doc=accountDocument(receipt);
+ doc.preferences=await loadPreferences(client,'meu-espetinho',scope,doc.preferences);
+ return doc;
+}

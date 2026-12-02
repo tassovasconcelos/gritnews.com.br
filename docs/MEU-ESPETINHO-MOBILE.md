@@ -84,3 +84,9 @@ Dispensa de serviço/couvert em conta aberta permanece salva para os demais aten
 No fiado fechado, o desconto é abatido da dívida atual do cliente uma única vez, com descrição específica e is_fee_adjustment=true. Não é dinheiro recebido e não é inserido em payments_received. Se a dívida já estiver paga, o valor não torna o saldo negativo: aparece como devolução pendente. Abatimentos do fiado e devoluções ficam separados no resumo e no cupom.
 
 Aplicar management-adjustments.sql após operation-extras.sql e antes do novo frontend. Venda, recebimentos e snapshot fiscal originais continuam preservados.
+
+## Padrão integrado de impressão
+
+Imprimir parcial e a prévia/cupom usam as preferências salvas em Configurações → Impressão para a mesma empresa e aplicação. A leitura é feita novamente ao abrir/imprimir: logo e sua opção de exibição, nome, cabeçalho, endereço/contato/documento conforme visibilidade, operador, papel 58/80 mm, fonte, vias e rodapé. A parcial não substitui o rodapé configurado; a identificação de conferência e conta aberta fica no corpo do documento.
+
+Produtos, quantidades e valores consumidos são sempre impressos. Taxas, pagamentos registrados e saldo usam os dados atuais da comanda. Se não existe preferência salva, aplica-se o padrão compartilhado com a identidade da empresa; se a consulta falha, não imprime um padrão silencioso e permite tentar novamente/abrir prévia. Configurar logo e habilitar sua exibição determina sua presença no recibo. A impressora física permanece sob o diálogo de impressão do aparelho.
