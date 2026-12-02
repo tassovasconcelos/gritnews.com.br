@@ -62,9 +62,10 @@ test('the deployed server entry serves the scoped PWA manifest over HTTP',async 
  assert.equal((await fetch(`http://127.0.0.1:${port}/manifest-mobile.webmanifest?mode=admin`)).status,400);
 });
 test('role routing never lets the waiter select management or the full web experience',async()=>{
- const deadline=await readFile(new URL('../../../packages/operations/src/request.ts',import.meta.url),'utf8');
+ const receipt=await readFile(new URL('../../../packages/operations/src/receipt.ts',import.meta.url),'utf8');
+ const deadline=(await readFile(new URL('../../../packages/operations/src/request.ts',import.meta.url),'utf8')).replace("import {defaultPreferences,type ReceiptPreferences} from './receipt';",'');
  const source=(await readFile(new URL('../src/mobileApi.ts',import.meta.url),'utf8')).replace("import {withOperationDeadline} from '@gritnews/operations';",'');
- const js=ts.transpile(deadline+'\n'+source,{module:ts.ModuleKind.ES2020,target:ts.ScriptTarget.ES2020});
+ const js=ts.transpile(receipt+'\n'+deadline+'\n'+source,{module:ts.ModuleKind.ES2020,target:ts.ScriptTarget.ES2020});
  const api=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
  for(const mode of [null,'web','manager','waiter'])for(const small of [true,false])assert.equal(api.mobileExperience('attendant',mode,small),'waiter');
  assert.equal(api.mobileExperience('manager',null,true),'manager');assert.equal(api.mobileExperience('owner',null,false),'web');assert.equal(api.mobileExperience('manager','web',true),'web');assert.equal(api.mobileExperience('cashier','manager',true),'web');

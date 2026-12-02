@@ -1,0 +1,7 @@
+import {useMobileData} from './useMobileData';
+import {mobileMoney} from './mobileApi';
+type Dashboard={openCount:number;openTotal:number;pendingCount:number;archivedCount:number};
+export default function OperationDashboard({client,scope,manager=false,onView}:{client:any;scope:string;manager?:boolean;onView?:(view:string)=>void}){
+ const source=useMobileData<Dashboard>(client,scope,'operation_dashboard',{},'extra'),d=source.data;
+ return <section className="me-operation-dashboard" aria-label="Painel de mesas e contas"><div className="me-mobile-section-head"><h2>Painel da operação</h2><button type="button" disabled={source.loading} onClick={()=>void source.refresh()}>Atualizar</button></div>{source.error&&<p role="alert">{source.error}</p>}{d&&<div className="me-dashboard-grid"><button type="button" onClick={()=>onView?.('open')}><span>Em atendimento</span><strong>{d.openCount}</strong><small>{mobileMoney(d.openTotal)} em consumo com serviço</small></button><button type="button" onClick={()=>onView?.('closed')}><span>{manager?'Aguardando conferência':'Minhas contas aguardando conferência'}</span><strong>{d.pendingCount}</strong><small>{manager?'Validar recebimentos e taxas':'A gestão valida o fechamento'}</small></button>{manager&&<button type="button" onClick={()=>onView?.('archived')}><span>Arquivo</span><strong>{d.archivedCount}</strong><small>Contas conferidas e preservadas</small></button>}</div>}<small>Fechar libera a mesa. Conferir arquiva a conta, sem apagar o histórico.</small></section>;
+}
