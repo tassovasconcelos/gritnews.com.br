@@ -1,3 +1,4 @@
+import OperationDashboard from './OperationDashboard';
 import PartialPrintButton from './PartialPrintButton';
 import {PartialPayment,PartialHistory} from './PartialPayments';
 import OpenOrders from './OpenOrders';
@@ -59,7 +60,7 @@ export default function WaiterMobile({client,tenantId,context}:{client:any;tenan
   {receiptId&&<AccountReceipt client={client} scope={tenantId} orderId={receiptId} onClose={()=>setReceiptId('')}/>}
   {view==='history'&&<><AccountHistory client={client} scope={tenantId} onReceipt={setReceiptId}/><PartialHistory client={client} scope={tenantId}/></>}
   {!source.data&&source.loading&&<p role="status">Carregando a operação…</p>}
-  {view==='orders'&&<><div className="me-mobile-section-head"><h2>{source.data?.orders.length||0} contas abertas</h2><button className="me-primary" onClick={newOrder}><Plus size={18}/>Abrir</button></div>
+  {view==='orders'&&<><OperationDashboard client={client} scope={tenantId} onView={value=>{if(value==='closed')setView('history')}}/><div className="me-mobile-section-head"><h2>{source.data?.orders.length||0} contas abertas</h2><button className="me-primary" onClick={newOrder}><Plus size={18}/>Abrir</button></div>
    <label className="me-mobile-search"><Search size={19}/><input aria-label="Buscar mesa ou cliente" placeholder="Mesa, comanda ou cliente" value={query} onChange={e=>setQuery(e.target.value)}/></label>
    <div className="me-order-grid">{source.data?.orders.filter(o=>`${o.label} ${o.customerName||''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(o=><article className="me-order-card-wrap" key={o.id}><button className={`me-order-card ${o.closeRequestedAt?'requested':''}`} key={o.id} onClick={()=>selectAccount(o.id)}>
     <span className="me-status">{o.closeRequestedAt?'Fechamento solicitado':'Em atendimento'}</span><h3>{o.label}</h3><p>{o.customerName||'Cliente não identificado'}</p><div><span>{o.items.reduce((s,i)=>s+Number(i.qty),0)} itens</span><strong>{Number(o.paid)>0?`Saldo ${mobileMoney(o.remaining??o.total)}`:mobileMoney(o.total)}</strong></div><small>Aberta {mobileTime(o.openedAt)}</small>

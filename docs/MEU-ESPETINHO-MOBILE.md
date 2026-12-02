@@ -90,3 +90,15 @@ Aplicar management-adjustments.sql após operation-extras.sql e antes do novo fr
 Imprimir parcial e a prévia/cupom usam as preferências salvas em Configurações → Impressão para a mesma empresa e aplicação. A leitura é feita novamente ao abrir/imprimir: logo e sua opção de exibição, nome, cabeçalho, endereço/contato/documento conforme visibilidade, operador, papel 58/80 mm, fonte, vias e rodapé. A parcial não substitui o rodapé configurado; a identificação de conferência e conta aberta fica no corpo do documento.
 
 Produtos, quantidades e valores consumidos são sempre impressos. Taxas, pagamentos registrados e saldo usam os dados atuais da comanda. Se não existe preferência salva, aplica-se o padrão compartilhado com a identidade da empresa; se a consulta falha, não imprime um padrão silencioso e permite tentar novamente/abrir prévia. Configurar logo e habilitar sua exibição determina sua presença no recibo. A impressora física permanece sob o diálogo de impressão do aparelho.
+
+## Painel, conferência e arquivo
+
+O painel da operação distingue Em atendimento, Aguardando conferência e Arquivo. O garçom vê as mesas abertas e suas pendências de conferência. Gestor/proprietário têm o painel completo, com busca e avaliação por período no Arquivo.
+
+Fechar a conta libera a mesa imediatamente para outro atendimento, criando outra comanda com identidade própria. A conta anterior permanece fechada e pendente; não é apagada nem reutilizada. Gerente/proprietário (ou suporte Super Admin autorizado) conferem consumo, recebimentos, troco, parciais e taxas e tocam Conferir e arquivar. O comando pode validar os parciais e final juntos, mediante confirmação explícita. Divergências exigem observação; devolução pendente impede arquivamento.
+
+Uma conta conferida sai das listas diárias e fica no Arquivo, com data/responsável e consulta por mesa/cliente e datas de fechamento. Vendas arquivadas continuam nos relatórios financeiros; arquivar não gera nova venda, pagamento, estoque nem documento fiscal. Contas antigas fechadas pela web também podem ser validadas.
+
+Se uma conta arquivada tiver taxas ajustadas, ela retorna à conferência. Reabrir conferência exige justificativa e só reabre a revisão: mantém a venda fechada e a mesa livre. Histórico registra aprovação, reabertura e invalidação, preservando o contexto de cada atendimento. Aprovações anteriores só continuam válidas se não houver alteração posterior, parciais não conferidos ou devolução pendente.
+
+Aplicar account-archive.sql após management-adjustments.sql, antes do frontend. O arquivo é uma classificação de revisão, sem alteração do status fiscal/financeiro fechado.

@@ -1,4 +1,4 @@
-import {loadPreferences} from './preferences';
+import {loadPreferences} from './request';
 import { useCallback, useEffect, useState } from "react";
 import {
   defaultPreferences,

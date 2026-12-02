@@ -6,7 +6,8 @@ const require=createRequire(new URL('../../../apps/sr-padeiro/package.json',impo
 const ts=require('typescript');
 const src=fs.readFileSync(new URL('../src/supportNavigation.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
-const request={exports:{}};new Function('exports',ts.transpileModule(fs.readFileSync(new URL('../src/request.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(request.exports);
+const receipt={exports:{}};new Function('exports',ts.transpileModule(fs.readFileSync(new URL('../src/receipt.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(receipt.exports);
+const request={exports:{}};new Function('exports','require',ts.transpileModule(fs.readFileSync(new URL('../src/request.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(request.exports,path=>{if(path==='./receipt')return receipt.exports;throw Error('Unexpected module '+path)});
 const mod={exports:{}};new Function('exports','require',js)(mod.exports,()=>request.exports);
 const {supportOperationUrl,operationSection,startOperationSupport,loadOperationClients}=mod.exports;
 const id='00000000-0000-4000-8000-000000000010';
@@ -43,4 +44,3 @@ test('central: consulta ambas as carteiras com paginação e rejeita perfil comu
  const m={exports:{}};new Function('exports','require',compiled)(m.exports,()=>({supabase:client}));
  const result=await m.exports.hydrateCloudState(id,{seed:false});assert.equal(writes,0);assert.deepEqual(result.products,[]);assert.equal(result.settings.businessName,'Cliente vazio');
  });
-
