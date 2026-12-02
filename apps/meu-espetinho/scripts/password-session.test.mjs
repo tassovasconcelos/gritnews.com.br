@@ -19,6 +19,11 @@ test('logout failure after a confirmed save does not ask the user to submit the 
  const screen=mod.exports.ManagedPasswordGate({client,children:null});const result=await screen.props.client.auth.updateUser({password:'test-only-password-not-an-account'});
  assert.equal(result.error,null);assert.equal(saves,1);
 });
+test('a revoked token before saving requests login and never claims the password was saved',async()=>{
+ const client={functions:{invoke:async()=>{throw new Error('Invalid Refresh Token: Refresh Token Not Found')}},auth:{signOut:async()=>{throw new Error('must not sign out on an unconfirmed save')}}};
+ const screen=mod.exports.ManagedPasswordGate({client,children:null});const result=await screen.props.client.auth.updateUser({password:'test-only-password-not-an-account'});
+ assert.match(result.error.message,/sessão expirou/);assert.doesNotMatch(result.error.message,/Invalid Refresh Token/);
+});
 
 test('a revoked session opens reauthentication instead of an indefinite security error',async()=>{
  globalThis.__gateEffects=[];globalThis.__gateStates=[];globalThis.window={addEventListener(){},removeEventListener(){}};
