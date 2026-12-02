@@ -27,6 +27,9 @@ export type ReceiptData = {
   customer?: string;
   status?: string;
   discount?: number;
+  serviceFee?: number;
+  servicePercent?: number;
+  serviceWaived?: boolean;
 };
 export const defaultPreferences: ReceiptPreferences = {
   businessName: "",
@@ -80,7 +83,9 @@ export function receiptLines(d: ReceiptData, p: ReceiptPreferences): string[] {
         `${i.quantity.toLocaleString("pt-BR")} ${i.unit || "x"} ${i.name} • ${currency(i.unitPrice)} = ${currency(i.quantity * i.unitPrice)}`,
     ),
     "",
+    ...(d.servicePercent != null ? [`Consumo: ${currency(d.items.reduce((sum,i)=>sum+i.quantity*i.unitPrice,0))}`] : []),
     ...(d.discount ? [`Desconto: ${currency(d.discount)}`] : []),
+    ...(d.servicePercent != null ? [`Serviço (${d.servicePercent}%): ${d.serviceWaived?"dispensado pela gestão":currency(Number(d.serviceFee)||0)}`] : []),
     `TOTAL: ${currency(d.total)}`,
     `Pagamento: ${d.payment}`,
     ...(d.status ? [d.status] : []),

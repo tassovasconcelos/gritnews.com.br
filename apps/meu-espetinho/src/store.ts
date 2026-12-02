@@ -27,6 +27,11 @@ export type Order = {
   openedAt: string;
   closedAt?: string;
   closeRequestedAt?: string;
+  total?: number;
+  discount?: number;
+  serviceFee?: number;
+  servicePercent?: number;
+  serviceWaived?: boolean;
   items: OrderItem[];
   status: 'open' | 'paid';
 };

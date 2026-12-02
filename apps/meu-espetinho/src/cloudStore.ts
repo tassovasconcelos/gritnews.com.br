@@ -76,7 +76,7 @@ export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:bool
     supabase.from('tenants').select('name,address,phone,logo_url').eq('id', tenantId).single(),
     supabase.from('categories').select('id,name').eq('tenant_id', tenantId),
     supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty').eq('tenant_id', tenantId).order('created_at'),
-    supabase.from('orders').select('id,label,status,opened_at,closed_at,customer_id,assigned_to,opened_by,closed_by,close_requested_at').eq('tenant_id', tenantId).order('opened_at', { ascending: false }),
+    supabase.from('orders').select('id,label,status,opened_at,closed_at,customer_id,assigned_to,opened_by,closed_by,close_requested_at,total,discount,service_fee,service_percent,service_waived_by').eq('tenant_id', tenantId).in('status',['open','closed']).order('opened_at', { ascending: false }),
     supabase.from('order_items').select('order_id,product_id,product_name,unit_price,quantity,created_at').eq('tenant_id', tenantId),
     supabase.from('customers').select('id,name,phone').eq('tenant_id', tenantId),
   ]);
@@ -96,7 +96,7 @@ export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:bool
       id: o.id,label:o.label,customer:customer?.name||o.label,customerId:customer?.id,customerPhone:customer?.phone||undefined,
       source:customer?'customer':o.label.toLowerCase().startsWith('mesa ')?'table':'free',assignedTo:o.assigned_to||undefined,assignedName:o.assigned_to?names.get(o.assigned_to):undefined,
       openedBy:o.opened_by||undefined,openedByName:o.opened_by?names.get(o.opened_by):undefined,closedBy:o.closed_by||undefined,closedByName:o.closed_by?names.get(o.closed_by):undefined,
-      openedAt:o.opened_at,closeRequestedAt:o.close_requested_at||undefined,closedAt:o.closed_at||undefined,status:o.status==='closed'?'paid':'open',items:items.filter((i:any)=>i.order_id===o.id).map((i:any)=>({productId:i.product_id||`legacy-${o.id}-${i.product_name}`,name:i.product_name,qty:Number(i.quantity),unitPrice:Number(i.unit_price),createdAt:i.created_at||o.opened_at})),
+      total:Number(o.total),discount:Number(o.discount),serviceFee:Number(o.service_fee),servicePercent:Number(o.service_percent),serviceWaived:!!o.service_waived_by,openedAt:o.opened_at,closeRequestedAt:o.close_requested_at||undefined,closedAt:o.closed_at||undefined,status:o.status==='closed'?'paid':'open',items:items.filter((i:any)=>i.order_id===o.id).map((i:any)=>({productId:i.product_id||`legacy-${o.id}-${i.product_name}`,name:i.product_name,qty:Number(i.quantity),unitPrice:Number(i.unit_price),createdAt:i.created_at||o.opened_at})),
     } as Order;
   });
   const tenant = tenantRes.data as any;
@@ -136,7 +136,7 @@ export async function cloudChangeItem(tenantId:string,orderId:string,productId:s
  if(error||!data?.ok||!Array.isArray(data.items))throw error||new Error('item_not_saved');
  return data.items.map((i:any)=>({...i,qty:Number(i.qty),unitPrice:Number(i.unitPrice)}));
 }
-export async function cloudCloseOrder(tenantId:string,userId:string,order:Order,amount:number,method:string){if(!supabase)return false;const{data,error}=await supabase.rpc('close_order_atomic',{p_tenant_id:tenantId,p_order_id:order.id,p_user_id:userId,p_amount:amount,p_method:method,p_customer_id:order.customerId||null});if(error){console.error('Falha no fechamento atômico da conta',error);return false}return Boolean((data as any)?.ok)}
+export async function cloudCloseOrder(tenantId:string,userId:string,order:Order,amount:number,method:string,waiveService=false){if(!supabase)return false;const{data,error}=await supabase.rpc('close_order_atomic',{p_tenant_id:tenantId,p_order_id:order.id,p_user_id:userId,p_amount:amount,p_method:method,p_customer_id:order.customerId||null,p_waive_service:waiveService});if(error){console.error('Falha no fechamento atômico da conta',error);return false}return Boolean((data as any)?.ok)}
 
 export async function cloudAddProduct(tenantId:string,product:Omit<Product,'id'>):Promise<Product|null>{
  if(!supabase)return null;const categoryId=await ensureCategory(tenantId,product.category);const{data,error}=await supabase.from('products').insert({tenant_id:tenantId,category_id:categoryId,name:product.name,description:product.description||null,price:product.price,cost:product.cost??null,image_url:product.imageUrl||null,active:product.active,stock_qty:product.stockQty||0}).select('id,name,description,price,cost,image_url,active,stock_qty').single();if(error||!data)return null;return{id:data.id,name:data.name,price:Number(data.price),category:product.category,active:Boolean(data.active),stockQty:Number(data.stock_qty||0),cost:data.cost==null?undefined:Number(data.cost),description:data.description||undefined,imageUrl:data.image_url||undefined};

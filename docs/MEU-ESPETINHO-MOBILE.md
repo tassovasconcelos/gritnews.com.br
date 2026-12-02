@@ -34,3 +34,11 @@ Aplicar `apps/meu-espetinho/supabase/mobile-experiences.sql` em duas etapas: pri
 Depois da base mobile, aplicar `apps/meu-espetinho/supabase/account-review.sql` antes do frontend de conferência. A tabela privada guarda o recibo do fechamento e sua revisão; não concede acesso direto ao atendente. A autorização para fechar é criada somente pelo procedimento validado no servidor, na mesma transação do recebimento e estoque.
 
 Validação automatizada: `test:waiter` cobre acesso por perfil, isolamento entre empresas, cadastro sem duplicação, itens idempotentes, fechamento sem recebimento, bloqueio/liberação, datas e totais gerenciais, manifesto e servidor HTTP. `test:fiscal` mantém a cobertura de regressão fiscal. A compilação valida os componentes. Instalação em aparelho e operação visual autenticada devem ser conferidas separadamente; esses testes não comprovam instalação física.
+
+## Taxa de serviço e contas abertas
+
+Em Configurações na web, ou Mais no gestor mobile, definir a taxa de serviço (0 a 30%). O salvamento habilita a aplicação automática nos próximos fechamentos. A implantação do Orlandinho usa 10%. Somente gerente e proprietário podem retirar a taxa de uma conta ao fechar; a isenção fica registrada com o responsável. Garçom e caixa recebem o total calculado no servidor e não podem reduzir a taxa. Consumo, desconto existente, serviço e total aparecem separados no fechamento e no recibo. O percentual incide sobre o consumo líquido do desconto, com arredondamento em centavos. Recibos já fechados preservam o percentual original.
+
+A faixa Mesas e comandas abertas permanece disponível durante a operação. Toque na conta para alternar ou em + Nova comanda para abrir outra mesa, comanda ou atendimento identificado por cliente. Nova venda na web limpa a seleção anterior. Trocar de conta no garçom retorna à inclusão de produtos, sem carregar o formulário de recebimento da conta anterior. Contas encerradas por outra pessoa saem da lista após atualização.
+
+Aplicar service-charge.sql antes de publicar este frontend; o script preserva a validação fiscal e a conferência idempotente. Habilitar a taxa no cliente somente depois de verificar os novos arquivos publicados. Os testes de serviço cobrem autorização, cálculo, arredondamento, recibo, fechamento, estoque, revisão e alterações concorrentes de percentual.

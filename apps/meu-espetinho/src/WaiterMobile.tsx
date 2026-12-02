@@ -1,3 +1,5 @@
+import OpenOrders from './OpenOrders';
+import {ServiceChargeSummary,useClosingQuote} from './ServiceCharge';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowLeft,Check,Plus,Receipt,Search,Users,ListChecks} from 'lucide-react';
 import AccountReceipt from './AccountReceipt';
@@ -14,9 +16,11 @@ export default function WaiterMobile({client,tenantId,context}:{client:any;tenan
  const[query,setQuery]=useState(''),[category,setCategory]=useState('Todos'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const[kind,setKind]=useState<'table'|'free'>('table'),[label,setLabel]=useState(''),[customerId,setCustomerId]=useState('');
  const[name,setName]=useState(''),[phone,setPhone]=useState(''),[returnToOrder,setReturnToOrder]=useState(false);
+ const[waiveService,setWaiveService]=useState(false);
  const lock=useRef(false),pendingOpen=useRef('');
  const pendingItem=useRef<{key:string;order:string;product:string;delta:number}|null>(null);
  const order=source.data?.orders.find(o=>o.id===activeId);
+ const quote=useClosingQuote(client,tenantId,order?.id||null,String(order?.total||0),waiveService);
  const blocked=busy||!!source.error||!source.data;
  const categories=useMemo(()=>['Todos',...new Set(source.data?.products.map(p=>p.category)||[])],[source.data?.products]);
  const products=useMemo(()=>source.data?.products.filter(p=>(category==='Todos'||p.category===category)&&`${p.name} ${p.category}`.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')))||[],[source.data?.products,category,query]);
@@ -24,27 +28,30 @@ export default function WaiterMobile({client,tenantId,context}:{client:any;tenan
  async function run<T>(work:()=>Promise<T>,done?:(result:T)=>void){
   if(lock.current||blocked)return;lock.current=true;setBusy(true);setMessage('');
   try{const result=await work();await source.refresh();done?.(result);}
-  catch(e){setMessage(mobileError(e));await source.refresh();}
+  catch(e){setMessage(mobileError(e));await Promise.all([source.refresh(),quote.refresh()]);}
   finally{lock.current=false;setBusy(false)}
  }
- function newOrder(){if(busy)return;setClosing(false);setActiveId('');setLabel('');setCustomerId('');pendingOpen.current='';setQuery('');setView('new');setMessage('')}
+ function selectAccount(id:string){if(busy)return;setActiveId(id);setView('order');setClosing(false);setWaiveService(false);setQuery('');setCategory('Todos');setMessage('');setReturnToOrder(false);}
+ function newOrder(){if(busy)return;setWaiveService(false);setClosing(false);setActiveId('');setLabel('');setCustomerId('');pendingOpen.current='';setQuery('');setView('new');setMessage('')}
  async function openOrder(e:React.FormEvent){e.preventDefault();if(!label.trim())return;
   if(!pendingOpen.current)pendingOpen.current=crypto.randomUUID();
   await run(()=>mobileCall<{ok:boolean;id:string}>(client,'open',tenantId,{id:pendingOpen.current,kind,label:label.trim(),customer_id:customerId||null}),r=>{setActiveId(r.id);setView('order');setQuery('');setCategory('Todos');pendingOpen.current='';setMessage('Comanda aberta e salva.')});
  }
  async function saveCustomer(e:React.FormEvent){e.preventDefault();await run(async()=>{const r=await mobileCall<{ok:boolean;customer:MobileCustomer}>(client,'customer_save',tenantId,{name,phone});if(returnToOrder&&activeId)await accountCall(client,'attach_customer',tenantId,{order_id:activeId,customer_id:r.customer.id});return r},r=>{setCustomerId(r.customer.id);setName('');setPhone('');setMessage(`Cliente ${r.customer.name} salvo.`);if(returnToOrder){setView(activeId?'order':'new');setReturnToOrder(false)}})}
  function chooseCustomer(id:string){if(activeId){void run(()=>accountCall(client,'attach_customer',tenantId,{order_id:activeId,customer_id:id}),()=>{setView('order');setReturnToOrder(false);setQuery('')})}else{setCustomerId(id);setView('new');setReturnToOrder(false)}}
- function finish(e:React.FormEvent){e.preventDefault();if(!order||pendingItem.current)return;const id=order.id;void run(()=>accountCall(client,'close',tenantId,{order_id:id,method,received:Number(received.replace(',','.')),expected_total:Number(order.total)}),()=>{setActiveId('');setClosing(false);setView('history');setReceiptId(id);setMessage('Conta fechada. Recebimento registrado e pendente de conferência pela gestão.')})}
+ function finish(e:React.FormEvent){e.preventDefault();if(!order||pendingItem.current||!quote.data||quote.loading)return;const closingTotal=quote.data.total;const id=order.id;void run(()=>accountCall(client,'close',tenantId,{order_id:id,method,received:Number(received.replace(',','.')),expected_total:Number(closingTotal),waive_service:waiveService}),()=>{setActiveId('');setClosing(false);setView('history');setReceiptId(id);setMessage('Conta fechada. Recebimento registrado e pendente de conferência pela gestão.')})}
  function retryItem(){const pending=pendingItem.current;if(!pending)return;void run(async()=>{try{return await mobileChangeItem(client,tenantId,pending.order,pending.product,pending.delta,pending.key)}catch(e){if(/closing_requested|order_not_open|product_unavailable|product_not_found|forbidden/.test(String((e as Error)?.message)))pendingItem.current=null;throw e}},()=>{pendingItem.current=null;setMessage('Pedido salvo e confirmado.')})}
  function item(product:string,delta:number){if(!order||order.closeRequestedAt||blocked)return;if(pendingItem.current){setMessage('Confirme o último lançamento pendente antes de continuar.');return;}pendingItem.current={key:crypto.randomUUID(),order:order.id,product,delta};retryItem()}
+ useEffect(()=>{if(closing&&quote.data)setReceived(Number(quote.data.total).toFixed(2).replace('.',','))},[closing,quote.data?.total]);
  const title=view==='new'?'Novo atendimento':view==='customers'?'Clientes':view==='history'?'Minhas contas':view==='order'?order?.label||'Conta':'Mesas e comandas';
  return <MobileFrame title={title} businessName={context.businessName} mode="waiter" scopeId={tenantId} client={client} loading={source.loading} error={source.error} updatedAt={source.updatedAt} onRefresh={()=>void source.refresh()} nav={<>
-  <button className={view==='orders'||view==='order'?'active':''} onClick={()=>{setView('orders');setQuery('')}}><Receipt size={22}/><span>Comandas</span></button>
+  <button className={view==='orders'||view==='order'?'active':''} onClick={()=>{setView('orders');setClosing(false);setWaiveService(false);setQuery('')}}><Receipt size={22}/><span>Comandas</span></button>
   <button className={view==='new'?'active':''} onClick={newOrder}><Plus size={22}/><span>Abrir mesa</span></button>
   <button className={view==='customers'?'active':''} onClick={()=>{setView('customers');setReturnToOrder(false);setQuery('')}}><Users size={22}/><span>Clientes</span></button>
   <button className={view==='history'?'active':''} onClick={()=>{setView('history');setQuery('')}}><ListChecks size={22}/><span>Minhas contas</span></button>
  </>}>
   <div className="me-mobile-role">Garçom · atendimento{context.userName?` · ${context.userName}`:''}</div>
+  <OpenOrders orders={source.data?.orders||[]} activeId={activeId} onSelect={selectAccount} onNew={newOrder} disabled={busy}/>
   {message&&<p className="me-mobile-notice" role="status">{message}</p>}
   {pendingItem.current&&!busy&&<div className="me-mobile-error" role="alert">O último lançamento precisa de confirmação. Repetir esta confirmação não duplica o item.<button disabled={blocked} onClick={retryItem}>Confirmar último lançamento</button></div>}
   {receiptId&&<AccountReceipt client={client} scope={tenantId} orderId={receiptId} onClose={()=>setReceiptId('')}/>}
@@ -52,7 +59,7 @@ export default function WaiterMobile({client,tenantId,context}:{client:any;tenan
   {!source.data&&source.loading&&<p role="status">Carregando a operação…</p>}
   {view==='orders'&&<><div className="me-mobile-section-head"><h2>{source.data?.orders.length||0} contas abertas</h2><button className="me-primary" onClick={newOrder}><Plus size={18}/>Abrir</button></div>
    <label className="me-mobile-search"><Search size={19}/><input aria-label="Buscar mesa ou cliente" placeholder="Mesa, comanda ou cliente" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-   <div className="me-order-grid">{source.data?.orders.filter(o=>`${o.label} ${o.customerName||''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(o=><button className={`me-order-card ${o.closeRequestedAt?'requested':''}`} key={o.id} onClick={()=>{setActiveId(o.id);setView('order');setQuery('');setMessage('')}}>
+   <div className="me-order-grid">{source.data?.orders.filter(o=>`${o.label} ${o.customerName||''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(o=><button className={`me-order-card ${o.closeRequestedAt?'requested':''}`} key={o.id} onClick={()=>selectAccount(o.id)}>
     <span className="me-status">{o.closeRequestedAt?'Fechamento solicitado':'Em atendimento'}</span><h3>{o.label}</h3><p>{o.customerName||'Cliente não identificado'}</p><div><span>{o.items.reduce((s,i)=>s+Number(i.qty),0)} itens</span><strong>{mobileMoney(o.total)}</strong></div><small>Aberta {mobileTime(o.openedAt)}</small>
    </button>)}</div>{source.data&&!source.data.orders.length&&<div className="me-empty"><Check/><h3>Nenhuma conta aberta</h3><p>Toque em Abrir mesa para começar.</p></div>}</>}
   {view==='new'&&<form className="me-mobile-card me-mobile-form" onSubmit={openOrder}>
@@ -66,7 +73,7 @@ export default function WaiterMobile({client,tenantId,context}:{client:any;tenan
    <label className="me-mobile-search"><Search size={19}/><input aria-label="Buscar cliente" placeholder="Buscar cliente" value={query} onChange={e=>setQuery(e.target.value)}/></label>
    <div className="me-mobile-list">{source.data?.customers.filter(c=>`${c.name} ${c.phone||''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(c=><article key={c.id}><div><strong>{c.name}</strong><small>{c.phone||'Sem telefone'}</small></div><button disabled={blocked} className="me-secondary" onClick={()=>{if(returnToOrder)chooseCustomer(c.id);else{setActiveId('');setKind('free');setLabel(c.name);setCustomerId(c.id);pendingOpen.current='';setView('new')}}}>{returnToOrder?'Usar':'Atender'}</button></article>)}</div>
   </>}
-  {view==='order'&&order&&<><button className="me-back" onClick={()=>{setView('orders');setQuery('')}}><ArrowLeft size={18}/>Voltar às comandas</button>
+  {view==='order'&&order&&<><button className="me-back" onClick={()=>{setView('orders');setClosing(false);setWaiveService(false);setQuery('')}}><ArrowLeft size={18}/>Voltar às comandas</button>
    <div className="me-mobile-card"><div className="me-mobile-section-head"><h2>{order.label}</h2><strong>{mobileMoney(order.total)}</strong></div><div className="me-quick-actions"><button className="me-secondary" disabled={blocked||!!order.closeRequestedAt} onClick={()=>{setReturnToOrder(true);setView('customers');setQuery('')}}>{order.customerName||'Identificar cliente'}</button><button className="me-secondary" disabled={busy} onClick={()=>setReceiptId(order.id)}>Conta · WhatsApp · imprimir</button></div>{order.assignedName&&<small>Atendimento: {order.assignedName}</small>}
     {order.closeRequestedAt&&<p className="me-pending" role="status">Fechamento solicitado anteriormente. Você pode informar o recebimento e fechar abaixo.</p>}
     <details className="me-consumed"><summary>Consumo lançado · {order.items.reduce((s,i)=>s+Number(i.qty),0)} itens · {mobileMoney(order.total)}</summary><div className="me-mobile-list">{order.items.map(i=><article key={i.productId}><div><strong>{i.name}</strong><small>{mobileMoney(i.unitPrice)} cada</small></div><div className="me-qty"><button aria-label={`Diminuir ${i.name}`} disabled={blocked||!!order.closeRequestedAt} onClick={()=>item(i.productId,-1)}>−</button><b>{i.qty}</b><button aria-label={`Aumentar ${i.name}`} disabled={blocked||!!order.closeRequestedAt} onClick={()=>item(i.productId,1)}>+</button></div></article>)}</div></details>
@@ -76,8 +83,8 @@ export default function WaiterMobile({client,tenantId,context}:{client:any;tenan
     <div className="me-product-grid">{products.map(p=>{const qty=order.items.find(i=>i.productId===p.id)?.qty||0;return <article className={qty?'me-product selected':'me-product'} key={p.id}><button className="me-product-add" disabled={blocked} onClick={()=>item(p.id,1)}>{p.imageUrl&&<img src={p.imageUrl} alt="" loading="lazy"/>}<small>{p.category}</small><strong>{p.name}</strong><b>{mobileMoney(p.price)}</b></button><div className="me-product-stepper"><button aria-label={`Retirar ${p.name}`} disabled={blocked||!qty} onClick={()=>item(p.id,-1)}>−</button><b aria-label={`Quantidade de ${p.name}`}>{qty}</b><button aria-label={`Lançar ${p.name}`} disabled={blocked} onClick={()=>item(p.id,1)}>+</button></div></article>})}</div>
     {!products.length&&<p className="me-empty">Nenhum produto encontrado.</p>}
    </>}
-   {closing&&<form className="me-mobile-card me-mobile-form" onSubmit={finish}><h2>Receber e fechar</h2><p>O recebimento ficará pendente do OK do gerente ou proprietário.</p><label>Forma recebida<select value={method} disabled={busy} onChange={e=>{setMethod(e.target.value);setReceived(Number(order.total).toFixed(2).replace('.',','))}}>{Object.entries(paymentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Valor recebido<input required inputMode="decimal" value={received} disabled={busy} onChange={e=>setReceived(e.target.value)}/></label><p>Total {mobileMoney(order.total)}{method==='cash'&&Number(received.replace(',','.'))>=Number(order.total)?` · Troco ${mobileMoney(Number(received.replace(',','.'))-Number(order.total))}`:''}</p><button className="me-primary" disabled={blocked||!!pendingItem.current}>{busy?'Registrando…':'Confirmar recebimento e fechar'}</button><button className="me-secondary" type="button" disabled={busy} onClick={()=>setClosing(false)}>Continuar atendimento</button></form>}
-   {!closing&&<div className="me-waiter-close"><div><small>Total da conta</small><strong>{mobileMoney(order.total)}</strong></div><button className="me-primary" disabled={blocked||!order.items.length||!!pendingItem.current} onClick={()=>{setMethod('pix');setReceived(Number(order.total).toFixed(2).replace('.',','));setClosing(true);window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}}>Receber e fechar</button></div>}
+   {closing&&<form className="me-mobile-card me-mobile-form" onSubmit={finish}><h2>Receber e fechar</h2><p>O recebimento ficará pendente do OK do gerente ou proprietário.</p><label>Forma recebida<select value={method} disabled={busy} onChange={e=>{setMethod(e.target.value);setReceived(Number(quote.data?.total??order.total).toFixed(2).replace('.',','))}}>{Object.entries(paymentLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Valor recebido<input required inputMode="decimal" value={received} disabled={busy} onChange={e=>setReceived(e.target.value)}/></label><ServiceChargeSummary quote={quote.data} error={quote.error} loading={quote.loading} waive={waiveService} onWaive={setWaiveService}/><p>{method==='cash'&&quote.data&&Number(received.replace(',','.'))>=Number(quote.data.total)?`Troco ${mobileMoney(Number(received.replace(',','.'))-Number(quote.data.total))}`:''}</p><button className="me-primary" disabled={blocked||!!pendingItem.current||quote.loading||!quote.data}>{busy?'Registrando…':'Confirmar recebimento e fechar'}</button><button className="me-secondary" type="button" disabled={busy} onClick={()=>setClosing(false)}>Continuar atendimento</button></form>}
+   {!closing&&<div className="me-waiter-close"><div><small>Total com serviço</small><strong>{mobileMoney(quote.data?.total??order.total)}</strong></div><button className="me-primary" disabled={blocked||!order.items.length||!!pendingItem.current||quote.loading||!quote.data} onClick={()=>{setMethod('pix');setReceived(Number(quote.data?.total??order.total).toFixed(2).replace('.',','));setClosing(true);window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}}>Receber e fechar</button></div>}
   </>}
  </MobileFrame>;
 }
