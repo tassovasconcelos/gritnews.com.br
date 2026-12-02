@@ -1,4 +1,5 @@
 export type Product = {
+  basePrice?:number;catalogActive?:boolean;itemKind?:string;happyHour?:boolean;
   id: string;
   name: string;
   price: number;
@@ -9,7 +10,7 @@ export type Product = {
   description?: string;
   imageUrl?: string;
 };
-export type OrderItem = { productId: string; name: string; qty: number; unitPrice: number; createdAt?: string };
+export type OrderItem = {kind?:string; productId: string; name: string; qty: number; unitPrice: number; createdAt?: string };
 export type OrderSource = 'table' | 'customer' | 'free';
 export type Order = {
   id: string;
@@ -28,6 +29,7 @@ export type Order = {
   closedAt?: string;
   closeRequestedAt?: string;
   total?: number;
+  originalTotal?:number;
   discount?: number;
   serviceFee?: number;
   servicePercent?: number;

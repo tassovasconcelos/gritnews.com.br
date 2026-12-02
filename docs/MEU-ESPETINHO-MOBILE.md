@@ -54,3 +54,15 @@ Em Minhas contas, o garçom acompanha seus parciais. Em Conferir contas, a gest�
 Depois de um resultado incerto, Confirmar último parcial usa a mesma identificação para impedir duplicação, inclusive ao voltar à tela na mesma aba. Revisar o histórico antes de registrar outro valor. Valores recebidos acima de um total reduzido bloqueiam o fechamento e exigem conferência da gestão. Não há estorno automático. Conta com parciais deve ter o residual quitado por dinheiro, PIX ou cartão; fiado não é liberado nesse fluxo.
 
 Aplicar partial-payments.sql após service-charge.sql e antes do novo frontend. Não reaplicar scripts antigos sobre a nova versão da API. Testes: partial-payments.test.mjs e teste transacional real com rollback em audit/partial-payments-hosted.sql.
+
+## Couvert, Happy Hour e ajustes após fechamento
+
+Produtos → Couvert e Happy Hour na web; Mais → Couvert e Happy Hour no gestor. Couvert artístico cadastrado uma vez por empresa, valor configurável (Orlandinho: R$ 15), lançado por clique e sem estoque físico. Somente gerente/proprietário retira o item de conta aberta. A taxa de serviço configurada incide sobre o consumo, inclusive couvert; ao dispensar couvert em conta fechada, sua parcela de serviço também é descontada.
+
+Na aba Happy Hour, selecionar produto cadastrado e preço promocional próprio, inserir/atualizar. Ativar Happy Hour libera os produtos marcados; desativar bloqueia novos lançamentos desses produtos. Bloquear/Liberar produto permite controle individual. Retirar do Happy Hour devolve o produto à venda normal e ao preço de cadastro. Preço dos itens existentes na comanda não é alterado. Promoção compartilha o mesmo produto e estoque, sem duplicação.
+
+Comandas na web, ou Conferir contas no gestor → Comandas fechadas · ajustes. Abrir a conta, marcar Retirar taxa de serviço e/ou Retirar couvert artístico, justificar e salvar. O recibo e faturamento mostram total ajustado. Venda, recebimentos e snapshot fiscal originais permanecem imutáveis para auditoria. O desconto fica separado e sinaliza a devolução pendente. Após devolver manualmente, a gestão marca Já devolvi e registra a forma; a ação apenas registra a devolução já realizada, sem executar transação de gateway. Relatório de ajustes mostra descontos, devoluções e pendências. Conferência original não é novo recebimento.
+
+Contas fiadas exigem conciliação do crédito e não são ajustadas por este fluxo. A alteração não cancela/reemite documento fiscal. Fiscal emitido deve ser tratado no fluxo fiscal próprio. Impressora física, instalação e envio efetivo WhatsApp exigem validação separada.
+
+Aplicar operation-extras.sql após partial-payments.sql, antes do frontend. Não reaplicar APIs antigas sobre esta versão.
