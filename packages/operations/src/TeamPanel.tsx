@@ -1,3 +1,4 @@
+import {prepareTeamInvite,teamInviteUrl,teamRoleLabel} from './teamAccess';
 import {operationAreas,supportOperationUrl} from './supportNavigation';
 import { useCallback, useEffect, useState } from "react";
 import type { OperationApp } from "./SettingsPanel";
@@ -44,12 +45,16 @@ export function TeamPanel({
     }),
     [message, setMessage] = useState(""),
     [link, setLink] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [ready,setReady]=useState(false),
+    [recipient,setRecipient]=useState("");
+  const roleLabel=(role:string)=>teamRoleLabel(app,role);
   const load = useCallback(async () => {
     const r = await client.rpc("ops_team", { a: app, s: scopeId });
     if (r.error) throw r.error;
     setMembers(r.data.members);
     setInvites(r.data.invites);
+    setReady(true);
   }, [client, app, scopeId]);
   useEffect(() => {
     load().catch((error: { code?: string }) =>
@@ -61,30 +66,28 @@ export function TeamPanel({
     );
   }, [load]);
   async function invite() {
-    if (busy || !form.name.trim() || !form.email.trim()) return;
+    if (busy || !ready) return;
+    let prepared;
+    try{prepared=prepareTeamInvite(app,form,members,invites)}catch(error){setMessage((error as Error).message);return;}
     setBusy(true);
     setLink("");
     try {
       const r = await client.rpc("ops_invite", {
         a: app,
         s: scopeId,
-        email: form.email.trim(),
-        full_name: form.name.trim(),
-        member_role: form.role,
+        email: prepared.email,
+        full_name: prepared.name,
+        member_role: prepared.role,
       });
       if (r.error) throw r.error;
-      const url = new URL("/app", location.origin);
-      url.searchParams.set("convite", r.data);
-      url.searchParams.set("operation_app", app);
-      setLink(url.href);
-      setMessage(
-        "Convite criado por 7 dias. Copie o link e envie ao usuário indicado. Não enviamos mensagens automaticamente.",
-      );
+      setLink(teamInviteUrl(location.origin,app,r.data));
+      setRecipient(prepared.name);
+      setMessage(`Acesso preparado para ${prepared.name}. Copie o link e envie para essa pessoa. O link vale por 7 dias.`);
       setForm({ ...form, name: "", email: "" });
-      await load();
+      await load().catch(()=>setMessage("Link criado. Não foi possível atualizar a lista; guarde o link antes de sair."));
     } catch {
       setMessage(
-        "Não foi possível criar o convite. Confira os campos e sua permissão.",
+        "Não foi possível preparar o acesso. Atualize a equipe antes de tentar novamente.",
       );
     } finally {
       setBusy(false);
@@ -145,15 +148,20 @@ export function TeamPanel({
   }
   return (
     <section className="ops-panel">
-      <h2>Equipe e acessos</h2>
-      <p>
-        Cada pessoa usa sua conta e suas permissões. Convites só podem ser
-        aceitos com o e-mail confirmado do destinatário.
-      </p>
+      <h2>Adicionar pessoa à equipe</h2>
+      <p>Preencha nome, e-mail e o que a pessoa vai fazer. Depois, envie o link de acesso.</p>
+      <form onSubmit={e=>{e.preventDefault();void invite()}}>
+      <fieldset disabled={busy||!ready} className="ops-team-fields">
+      {app==='meu-espetinho'&&<div className="ops-team-presets" role="group" aria-label="Perfil de acesso">{[
+        ['attendant','Garçom','Lança pedidos e acompanha comandas.'],
+        ['cashier','Caixa','Lança vendas e finaliza pagamentos.'],
+        ['manager','Gerente','Organiza produtos, equipe e gestão.'],
+      ].map(([role,title,description])=><button key={role} type="button" aria-pressed={form.role===role} onClick={()=>setForm({...form,role})}><strong>{title}</strong><small>{description}</small></button>)}</div>}
       <div className="ops-grid">
         <label>
           Nome
           <input
+            required autoComplete="name" placeholder="Nome da pessoa"
             maxLength={120}
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -162,7 +170,7 @@ export function TeamPanel({
         <label>
           E-mail
           <input
-            type="email"
+            type="email" required autoComplete="email" autoCapitalize="none" placeholder="email@exemplo.com"
             maxLength={254}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -179,7 +187,7 @@ export function TeamPanel({
               : ["manager", "cashier", "attendant"]
             ).map((r) => (
               <option value={r} key={r}>
-                {labels[r]}
+                {roleLabel(r)}
               </option>
             ))}
           </select>
@@ -188,16 +196,18 @@ export function TeamPanel({
       <div className="ops-actions">
         <button
           className="ops-primary"
-          disabled={busy || !form.name || !form.email}
-          onClick={invite}
+          type="submit"
+          disabled={busy || !ready || !form.name.trim() || !form.email.trim()}
         >
-          Criar convite de acesso
+          {busy?"Preparando acesso…":"Adicionar pessoa e gerar link"}
         </button>
       </div>
+      </fieldset></form>
+      <p className="ops-team-pricing">Até 3 usuários incluídos no plano. A partir do 4º usuário ativo, adicional de R$ 39/mês por pessoa.</p>
       <p role="status">{message}</p>
       {link && (
         <label>
-          Link do convite
+          Link de acesso de {recipient}
           <input readOnly value={link} onFocus={(e) => e.target.select()} />
           <button
             onClick={() =>
@@ -211,6 +221,7 @@ export function TeamPanel({
           </button>
         </label>
       )}
+      <h3>Pessoas com acesso</h3>
       <div className="ops-scroll">
         <table className="ops-table">
           <thead>
@@ -229,7 +240,7 @@ export function TeamPanel({
                   <br />
                   <small>{m.email}</small>
                 </td>
-                <td>{m.role === 'owner' ? labels.owner : <select aria-label={`Função de ${m.name || m.email}`} disabled={busy} value={m.role} onChange={e => changeRole(m, e.target.value)}>{(app === 'sr-padeiro' ? ['manager', 'cashier', 'stockist', 'viewer'] : ['manager', 'cashier', 'attendant']).map(role => <option key={role} value={role}>{labels[role]}</option>)}</select>}</td>
+                <td>{m.role === 'owner' ? labels.owner : <select aria-label={`Função de ${m.name || m.email}`} disabled={busy} value={m.role} onChange={e => changeRole(m, e.target.value)}>{(app === 'sr-padeiro' ? ['manager', 'cashier', 'stockist', 'viewer'] : ['manager', 'cashier', 'attendant']).map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>}</td>
                 <td>{m.active ? "Ativo" : "Inativo"}</td>
                 <td>
                   {m.role !== "owner" && (
@@ -249,7 +260,7 @@ export function TeamPanel({
         .reverse()
         .map((i) => (
           <p key={i.id}>
-            {i.email} • {labels[i.role]} •{" "}
+            {i.email} • {roleLabel(i.role)} •{" "}
             {i.revoked
               ? "Cancelado"
               : i.accepted
@@ -301,8 +312,9 @@ export function InviteAcceptance({
       setMessage(
         create
           ? "Confirme seu e-mail, volte a este link e entre para aceitar o convite."
-          : "Sessão iniciada. Agora aceite o convite.",
+          : "Acesso confirmado. Abrindo a operação…",
       );
+      if(!create||r.data?.session)await completeInvite();
     } catch {
       setMessage(
         "Não foi possível entrar ou cadastrar. Confira e-mail e senha.",
@@ -311,15 +323,16 @@ export function InviteAcceptance({
       setBusy(false);
     }
   }
+  async function completeInvite(){
+    const r=await client.rpc("ops_accept_invite",{token});
+    if(r.error||!r.data?.scope_id)throw new Error('invite_not_accepted');
+    location.assign(`/app?operation_scope=${encodeURIComponent(r.data.scope_id)}`);
+  }
   async function accept() {
     if (busy) return;
     setBusy(true);
     try {
-      const r = await client.rpc("ops_accept_invite", { token });
-      if (r.error) throw r.error;
-      location.assign(
-        `/app?operation_scope=${encodeURIComponent(r.data.scope_id)}`,
-      );
+      await completeInvite();
     } catch {
       setMessage(
         "Convite inválido, expirado ou destinado a outro e-mail. Entre com o e-mail confirmado do convite.",
@@ -368,7 +381,7 @@ export function InviteAcceptance({
               disabled={busy || !email || !password}
               onClick={() => auth(false)}
             >
-              Entrar
+              Entrar e acessar a operação
             </button>
             <button
               disabled={busy || !email || password.length < 10}
