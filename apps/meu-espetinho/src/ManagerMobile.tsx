@@ -1,3 +1,4 @@
+import {PartialHistory} from './PartialPayments';
 import {ServiceChargeSettings} from './ServiceCharge';
 import {useState} from 'react';
 import AccountHistory from './AccountHistory';
@@ -12,16 +13,16 @@ export default function ManagerMobile({client,tenantId,context}:{client:any;tena
  const[tab,setTab]=useState(new URLSearchParams(location.search).get('tab')==='review'?'review':'home'),[from,setFrom]=useState(localBusinessDay),[to,setTo]=useState(localBusinessDay),[page,setPage]=useState(0),[query,setQuery]=useState('');
  const[receiptId,setReceiptId]=useState('');
  const source=useMobileData<ManagerOverview>(client,tenantId,'overview',{from,to,page});const d=source.data;
- const review=useMobileData<{pendingCount:number;pendingAmount:number}>(client,tenantId,'review_summary',{},'account');
+ const review=useMobileData<{pendingCount:number;pendingAmount:number;pendingPartialCount?:number}>(client,tenantId,'review_summary',{},'account');
  const pending=d?.openOrders.filter(o=>o.closeRequestedAt)||[];
  function period(days:number){setFrom(periodStart(days));setTo(localBusinessDay());setPage(0)}
  const nav=[['home','Resumo',BarChart3],['sales','Vendas',Receipt],['orders','Mesas',WalletCards],['customers','Clientes',Users],['stock','Estoque',Boxes],['more','Mais',MoreHorizontal]] as const;
  return <MobileFrame title="Gestor mobile" businessName={context.businessName} mode="manager" scopeId={tenantId} client={client} loading={source.loading} error={source.error} updatedAt={source.updatedAt} onRefresh={()=>void source.refresh()} nav={nav.map(([key,label,Icon])=><button key={key} className={tab===key?'active':''} onClick={()=>{setTab(key);setQuery('')}}><Icon size={21}/><span>{label}</span></button>)}>
   <div className="me-mobile-role">Gestão · {context.role==='owner'?'Proprietário':'Gerente'}</div>
   {receiptId&&<AccountReceipt client={client} scope={tenantId} orderId={receiptId} onClose={()=>setReceiptId('')}/>}
-  <div className="me-manager-shortcuts"><button className={tab==='review'?'me-primary':'me-secondary'} onClick={()=>setTab('review')}>Conferir contas{review.data?` · ${review.data.pendingCount}`:''}</button><a className="me-secondary" href={experienceUrl('waiter')}>Atender / lançar</a></div>
+  <div className="me-manager-shortcuts"><button className={tab==='review'?'me-primary':'me-secondary'} onClick={()=>setTab('review')}>Conferir contas{review.data?` · ${review.data.pendingCount+Number(review.data.pendingPartialCount||0)}`:''}</button><a className="me-secondary" href={experienceUrl('waiter')}>Atender / lançar</a></div>
   {review.error&&<p className="me-mobile-error" role="alert">Não foi possível atualizar as pendências.<button onClick={()=>void review.refresh()}>Atualizar</button></p>}
-  {tab==='review'&&<AccountHistory client={client} scope={tenantId} manager onReceipt={setReceiptId} onChanged={()=>void review.refresh()}/>}
+  {tab==='review'&&<><AccountHistory client={client} scope={tenantId} manager onReceipt={setReceiptId} onChanged={()=>void review.refresh()}/><PartialHistory client={client} scope={tenantId} manage/></>}
   {tab!=='review'&&<section className="me-mobile-period" aria-label="Período de análise"><div className="me-mobile-chips">{[[1,'Hoje'],[7,'7 dias'],[30,'30 dias']].map(([days,label])=><button key={days} onClick={()=>period(Number(days))}>{label}</button>)}</div><div><label>De<input type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(0)}}/></label><label>Até<input type="date" value={to} onChange={e=>{setTo(e.target.value);setPage(0)}}/></label></div><small>Horário de Brasília · atualização a cada 30 segundos</small></section>}
   {!d&&source.loading&&<p role="status">Carregando os dados do bar…</p>}
   {d&&tab==='home'&&<><section className="me-manager-metrics"><article><small>Vendas registradas no período</small><strong>{mobileMoney(d.metrics.revenue)}</strong><span>{d.metrics.sales} contas fechadas</span></article><article><small>Ticket médio</small><strong>{mobileMoney(d.metrics.ticket)}</strong><span>Inclui contas pendentes de conferência</span></article><article><small>Contas abertas agora</small><strong>{d.openOrders.length}</strong><span>{mobileMoney(d.openOrders.reduce((s,o)=>s+Number(o.total),0))} em atendimento</span></article><article><small>Clientes identificados no período</small><strong>{d.visitors.length}</strong><span>Por abertura de comanda</span></article></section>
