@@ -1,3 +1,4 @@
+import {mobileManifest} from './mobileManifest.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,6 +52,12 @@ function sendFile(res, filePath) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
+
+  if(url.pathname==='/manifest-mobile.webmanifest'){
+    try{const manifest=mobileManifest(url.searchParams.get('mode'),url.searchParams.get('operation_scope'));res.writeHead(200,{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-cache'});res.end(JSON.stringify(manifest));}
+    catch{res.writeHead(400,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify({error:'invalid_manifest'}));}
+    return;
+  }
 
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

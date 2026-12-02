@@ -1,0 +1,38 @@
+import {withOperationDeadline} from '@gritnews/operations';
+export type MobileRole='owner'|'manager'|'cashier'|'attendant';
+export type MobileContext={role:MobileRole;businessName:string;userName?:string|null};
+export type MobileCustomer={id:string;name:string;phone:string|null};
+export type MobileItem={productId:string;name:string;qty:number;unitPrice:number};
+export type MobileOrder={id:string;label:string;customerId:string|null;customerName:string|null;openedAt:string;assignedName:string|null;total:number;closeRequestedAt:string|null;items:MobileItem[]};
+export type MobileProduct={id:string;name:string;category:string;price:number;imageUrl?:string|null};
+export type MobileState=MobileContext&{orders:MobileOrder[];customers:MobileCustomer[];products:MobileProduct[]};
+export type ManagerOverview={from:string;to:string;updatedAt:string;metrics:{revenue:number;sales:number;ticket:number};openOrders:MobileOrder[];salesCount:number;page:number;pageSize:number;
+ sales:{id:string;label:string;total:number;closed_at:string;customer_name:string|null;seller_name:string|null;settlement_status:string;items:{name:string;quantity:number;unitPrice:number}[]}[];
+ visitors:{id:string;name:string;phone:string|null;visits:number;last_visit:string;spent:number}[];
+ products:(MobileProduct&{cost:number|null;stock:number;active:boolean})[];
+ payments:{method:string;amount:number}[];cashRegisters:{id:string;status:string;opening_amount:number;closing_amount:number|null;opened_at:string;closed_at:string|null}[];
+ cashMovements:{type:string;amount:number}[];receivables:number;inventoryMovements:{id:string;product_name:string;movement_type:string;quantity_delta:number;balance_after:number;created_at:string}[]};
+
+export function mobileExperience(role:MobileRole,mode:string|null,small:boolean){
+ if(role==='attendant')return 'waiter';
+ if(mode==='waiter')return 'waiter';
+ if((role==='owner'||role==='manager')&&(mode==='manager'||(small&&mode!=='web')))return 'manager';
+ return 'web';
+}
+export function localBusinessDay(date=new Date()){
+ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+ return `${p.find(x=>x.type==='year')!.value}-${p.find(x=>x.type==='month')!.value}-${p.find(x=>x.type==='day')!.value}`;
+}
+export function periodStart(days:number,today=localBusinessDay()){
+ const d=new Date(`${today}T12:00:00Z`);d.setUTCDate(d.getUTCDate()-(days-1));return d.toISOString().slice(0,10);
+}
+export function experienceUrl(mode:'web'|'waiter'|'manager',href=location.href){const u=new URL(href);u.searchParams.set('mode',mode);u.searchParams.delete('section');return u.pathname+u.search;}
+export const mobileMoney=(v:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v)||0);
+export const mobileTime=(v:string)=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+const errors:Record<string,string>={forbidden:'Seu perfil não tem permissão para esta ação.',closing_requested:'O fechamento já foi solicitado. Peça ao caixa para liberar novos itens.',table_already_open:'Essa mesa ou comanda já está aberta. Atualize a lista e selecione-a.',empty_order:'Lance ao menos um produto antes de solicitar o fechamento.',invalid_customer_name:'Informe um nome com pelo menos 2 caracteres.',invalid_customer_phone:'Confira o telefone: informe de 10 a 15 dígitos, ou deixe vazio.',order_not_open:'A conta já foi encerrada. Atualize a lista.',invalid_period:'Escolha um período válido de até 366 dias.',product_unavailable:'Esse produto foi desativado. Atualize o cardápio.'};
+export function mobileError(e:unknown){const m=String((e as {message?:string})?.message||'');return Object.entries(errors).find(([k])=>m.includes(k))?.[1]||'Não foi possível confirmar. Atualize os dados e confira antes de repetir.';}
+export async function mobileCall<T>(client:any,action:string,scope:string,payload:Record<string,unknown>={}):Promise<T>{
+ if(!client)throw new Error('offline');
+ const r:any=await withOperationDeadline(client.rpc('me_mobile',{a:action,s:scope,v:payload}));if(r.error)throw r.error;return r.data as T;
+}
+export async function mobileChangeItem(client:any,scope:string,order:string,product:string,delta:number,requestId:string){const r=await mobileCall<{ok:boolean}>(client,'item',scope,{order_id:order,product_id:product,delta,request_id:requestId});if(!r?.ok)throw new Error('not_saved');return r;}
