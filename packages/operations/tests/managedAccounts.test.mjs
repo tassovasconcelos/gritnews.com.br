@@ -61,6 +61,29 @@ test('temporary passwords have independent cryptographic randomness',()=>{
  const values=Array.from({length:100},()=>temporaryPassword());assert.equal(new Set(values).size,100);assert.ok(values.every(v=>v.length>=32&&v.startsWith('Aa9!')));
 });
 
+test('direct passwords: eight characters are accepted for owner, manager and waiter without a change gate',async()=>{
+ for(const role of ['owner','manager','attendant']){
+  const m=mock();const password='Test123!';
+  const r=await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role,password});
+  assert.equal(r.status,200);assert.equal(r.body.direct,true);assert.equal(m.authWrites[0].password,password);assert.equal(m.authWrites[0].email_confirm,true);
+  assert.equal(m.reqs.get(member).required,false);assert.equal(m.reqs.get(member).temporary_hash,null);
+  assert.equal(m.authWrites.at(-1).app_metadata.ops_password_required,false);
+  assert.equal(JSON.stringify(m.dbWrites).includes(password),false);assert.equal(JSON.stringify(r.body).includes(password),false);
+ }
+});
+test('direct passwords: invalid credentials, existing users and protected accounts never change Auth',async()=>{
+ for(const password of ['', '1234567', 'a'.repeat(129),null]){
+  const m=mock();assert.equal((await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'attendant',password})).status,400);assert.equal(m.authWrites.length,0);
+ }
+ const m=mock({context:{user_id:member,protected:false}});
+ assert.equal((await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'attendant',password:'Test123!'})).status,409);assert.equal(m.authWrites.length,0);
+});
+test('direct passwords: membership failure leaves the new account blocked',async()=>{
+ const m=mock();const rpc=m.server.rpc;m.server.rpc=async(name,args)=>name==='ops_account_bind_audit'?{error:new Error('bind failed')}:rpc(name,args);
+ const r=await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'attendant',password:'Test123!'});
+ assert.equal(r.status,503);assert.equal(m.reqs.get(member).required,true);assert.equal(m.authWrites.length,1);assert.equal(m.authWrites[0].app_metadata.ops_password_required,true);
+});
+
 async function database(){
  const db=new PGlite();await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role authenticator;
  create schema auth;create schema private;create schema storage;

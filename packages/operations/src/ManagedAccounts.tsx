@@ -1,10 +1,11 @@
+import {generateDirectPassword} from './directPassword';
 import {withOperationDeadline} from './request.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PasswordSetup } from './AccountConfirmation';
 import type { OperationApp } from './SettingsPanel';
 
 type Account = { user_id: string; email: string; full_name: string; role: string; active: boolean; protected: boolean; email_confirmed: boolean; last_sign_in_at: string | null; password_required: boolean; temporary_expires_at: string | null };
-const roleNames: Record<string, string> = { owner: 'Proprietário', manager: 'Gerente', cashier: 'Caixa', attendant: 'Atendente', stockist: 'Estoque', viewer: 'Consulta' };
+const roleNames: Record<string, string> = { owner: 'Proprietário', manager: 'Gerente', cashier: 'Caixa', attendant: 'Garçom', stockist: 'Estoque', viewer: 'Consulta' };
 const errorText: Record<string, string> = {
   account_exists_use_link: 'Esta conta já existe. Vincule pela equipe; para trocar a senha use a ação de redefinição.',
   protected_account: 'Esta conta administrativa é protegida. Use a recuperação de acesso da própria conta.',
@@ -14,6 +15,8 @@ const errorText: Record<string, string> = {
   temporary_password_expired: 'A senha temporária expirou. Peça ao Super Admin uma nova senha.',
   temporary_login_required: 'Entre novamente usando a senha temporária recebida do Super Admin.',
   choose_different_password: 'Escolha uma senha diferente da temporária.',
+  password_minimum_8: 'Use uma senha com 8 a 128 caracteres.',
+  account_activation_failed: 'A conta foi criada, mas a liberação não foi confirmada. Atualize a ficha antes de tentar novamente.',
   password_minimum_12: 'Use uma senha com pelo menos 12 caracteres.',
 };
 async function accountAction(client: any, body: Record<string, unknown>) {
@@ -29,6 +32,7 @@ export function AdminAccounts({ client, app, scopeId }: { client: any; app: Oper
   const [email, setEmail] = useState(''), [name, setName] = useState(''), [role, setRole] = useState('manager'), [reason, setReason] = useState('');
   const [verified, setVerified] = useState(false), [reset, setReset] = useState<Account | null>(null), [globalAck, setGlobalAck] = useState(false);
   const [credential, setCredential] = useState<{ email: string; temporary_password: string; expires_at: string } | null>(null), [show, setShow] = useState(false);
+  const [directPassword,setDirectPassword]=useState(''),[showDirect,setShowDirect]=useState(false),[directCredential,setDirectCredential]=useState<{email:string;password:string}|null>(null);
   const requestVersion = useRef(0);
   async function load() {
     const version = ++requestVersion.current; setLoading(true);
@@ -39,29 +43,33 @@ export function AdminAccounts({ client, app, scopeId }: { client: any; app: Oper
     } catch { if (version === requestVersion.current) setMessage('Não foi possível consultar as contas. Atualize a ficha ou confira a publicação do módulo.'); }
     finally { if (version === requestVersion.current) setLoading(false); }
   }
-  useEffect(() => { setAccounts([]); setCredential(null); setReset(null); setMessage(''); setReason(''); setEmail(''); setName(''); setRole('manager'); setVerified(false); setGlobalAck(false); void load(); return () => { requestVersion.current++; }; }, [app, scopeId]);
+  useEffect(() => { setAccounts([]); setCredential(null);setDirectCredential(null);setDirectPassword('');setShowDirect(false); setReset(null); setMessage(''); setReason(''); setEmail(''); setName(''); setRole('manager'); setVerified(false); setGlobalAck(false); void load(); return () => { requestVersion.current++; }; }, [app, scopeId]);
   useEffect(() => { if (!credential) return; const timer = setTimeout(() => { setCredential(null); setShow(false); }, 120000); return () => clearTimeout(timer); }, [credential]);
+  useEffect(()=>{if(!directCredential)return;const timer=setTimeout(()=>setDirectCredential(null),120000);return()=>clearTimeout(timer)},[directCredential]);
   async function submit(event: React.FormEvent) {
-    event.preventDefault(); if (busy) return; setBusy(true); setMessage(''); setCredential(null); setShow(false);
+    event.preventDefault(); if (busy) return; setBusy(true); setMessage(''); setCredential(null);setDirectCredential(null); setShow(false);
     const view = requestVersion.current;
     try {
-      const data = await accountAction(client, { action: reset ? 'reset' : 'create', app, scope_id: scopeId, email: email.trim(), full_name: name.trim(), role,
+      const data = await accountAction(client, { action: reset ? 'reset' : 'create_direct',password:reset?undefined:directPassword, app, scope_id: scopeId, email: email.trim(), full_name: name.trim(), role,
         user_id: reset?.user_id, reason, identity_verified: verified, confirm_email: verified, global_reset_ack: globalAck });
       if (view !== requestVersion.current) return;
-      setCredential(data); setReset(null); setReason(''); setVerified(false); setGlobalAck(false); await load();
+      if(reset)setCredential(data);else{setDirectCredential({email:data.email,password:directPassword});setDirectPassword('');setShowDirect(false);setName('');setEmail('');setMessage('Usuário criado. Já pode entrar com e-mail e senha.');}
+      setReset(null); setReason(''); setVerified(false); setGlobalAck(false); await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Falha ao alterar a conta.'); }
     finally { setBusy(false); }
   }
-  return <section className="ops-panel ops-accounts"><div className="ops-actions"><h2>Contas e senhas temporárias</h2><button type="button" disabled={busy || loading} onClick={() => void load()}>Atualizar contas</button></div>
-    <p>Crie a conta com perfil definido ou gere outra senha para suporte. O perfil Proprietário administra este cliente e não concede Super Admin da plataforma. A senha temporária vale por 24 horas e exige troca no primeiro acesso.</p>
+  return <section className="ops-panel ops-accounts"><div className="ops-actions"><h2>Usuários e senhas</h2><button type="button" disabled={busy || loading} onClick={() => void load()}>Atualizar contas</button></div>
+    <p>Cadastre nome, e-mail, perfil e senha. A pessoa já poderá entrar, sem convite ou confirmação por e-mail. Proprietário administra este cliente; não recebe acesso à administração da plataforma.</p>
     {loading ? <p role="status">Carregando contas...</p> : <div className="ops-table-scroll"><table><thead><tr><th>Conta</th><th>Perfil</th><th>Situação</th><th>Acesso e suporte</th></tr></thead><tbody>{accounts.map(a => <tr key={a.user_id}><td><b>{a.full_name || a.email}</b><small>{a.email}</small></td><td>{roleNames[a.role] || a.role}</td><td>{!a.active ? 'Bloqueada' : a.password_required ? 'Troca de senha obrigatória' : !a.email_confirmed ? 'E-mail pendente' : 'Ativa'}<small>{a.last_sign_in_at ? `Último acesso: ${new Date(a.last_sign_in_at).toLocaleString('pt-BR')}` : 'Primeiro acesso pendente'}</small></td><td><button type="button" disabled={busy || a.protected || !a.active} onClick={() => { setReset(a); setReason(''); setVerified(false); setGlobalAck(false); setCredential(null); }}>Gerar nova senha temporária</button>{a.protected && <small>Conta administrativa protegida</small>}</td></tr>)}</tbody></table>{!accounts.length && <p>Nenhuma conta vinculada a este cliente.</p>}</div>}
+    {directCredential&&<div className="ops-credential" role="status"><h3>Acesso criado para {directCredential.email}</h3><p>Entregue a senha diretamente à pessoa. Ela será ocultada neste painel em dois minutos.</p><label>Senha criada<input readOnly type={showDirect?'text':'password'} autoComplete="off" value={directCredential.password}/></label><div className="ops-actions"><button type="button" onClick={()=>setShowDirect(v=>!v)}>{showDirect?'Ocultar':'Mostrar senha'}</button><button type="button" onClick={()=>void navigator.clipboard.writeText(directCredential.password).then(()=>setMessage('Senha copiada.')).catch(()=>setMessage('Selecione e copie a senha.'))}>Copiar senha</button><button type="button" onClick={()=>{setDirectCredential(null);setShowDirect(false)}}>Já entreguei</button></div></div>}
     {credential && <div className="ops-credential" role="status"><h3>Senha gerada para {credential.email}</h3><p>Copie agora e entregue diretamente à pessoa. Este painel oculta a senha em dois minutos e não permite consultá-la novamente.</p><label>Senha temporária<input type={show ? 'text' : 'password'} readOnly autoComplete="off" value={credential.temporary_password} /></label><div className="ops-actions"><button type="button" onClick={() => setShow(v => !v)}>{show ? 'Ocultar' : 'Mostrar senha'}</button><button type="button" onClick={() => void navigator.clipboard.writeText(credential.temporary_password).then(() => setMessage('Senha copiada. Entregue-a diretamente à pessoa.')).catch(() => setMessage('Selecione a senha e copie manualmente.'))}>Copiar senha</button><button type="button" onClick={() => { setCredential(null); setShow(false); }}>Já entreguei. Fechar</button></div><small>Validade: {new Date(credential.expires_at).toLocaleString('pt-BR')}</small></div>}
     <form className="ops-form" onSubmit={submit}><h3>{reset ? `Redefinir acesso de ${reset.email}` : 'Criar usuário neste cliente'}</h3>
       {!reset && <div className="ops-field-grid"><label>Nome completo<input required minLength={2} maxLength={120} value={name} onChange={e => setName(e.target.value)} /></label><label>E-mail<input type="email" required autoComplete="off" value={email} onChange={e => setEmail(e.target.value)} /></label><label>Perfil<select value={role} onChange={e => setRole(e.target.value)}>{['owner', 'manager', 'cashier', ...(app === 'sr-padeiro' ? ['stockist', 'viewer'] : ['attendant'])].map(r => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label></div>}
-      <label>Motivo / orientação de suporte<input required minLength={5} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
-      <label className="ops-check"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} required />Confirmei a identidade e o endereço de e-mail da pessoa. A conta será validada administrativamente.</label>
+      {!reset&&<div><label>Senha de acesso<input required minLength={8} maxLength={128} type={showDirect?'text':'password'} autoComplete="new-password" value={directPassword} onChange={e=>setDirectPassword(e.target.value)} placeholder="Pelo menos 8 caracteres"/></label><div className="ops-actions"><button type="button" disabled={busy} onClick={()=>setDirectPassword(generateDirectPassword())}>Gerar senha</button><button type="button" onClick={()=>setShowDirect(v=>!v)}>{showDirect?'Ocultar senha':'Mostrar senha'}</button></div></div>}
+      {reset&&<><label>Motivo / orientação de suporte<input required minLength={5} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
+      <label className="ops-check"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} required />Confirmei a identidade e o endereço de e-mail da pessoa. A conta será validada administrativamente.</label></>}
       {reset && <label className="ops-check"><input type="checkbox" checked={globalAck} onChange={e => setGlobalAck(e.target.checked)} required />Entendo que a senha pertence à conta e será alterada em todos os aplicativos em que ela é usada. Sessões anteriores serão bloqueadas para operação até novo acesso.</label>}
-      <div className="ops-actions"><button className="ops-primary" disabled={busy || !verified || (!!reset && !globalAck)}>{busy ? 'Processando...' : reset ? 'Redefinir e gerar senha temporária' : 'Criar usuário e gerar senha temporária'}</button>{reset && <button type="button" disabled={busy} onClick={() => { setReset(null); setVerified(false); setGlobalAck(false); }}>Cancelar redefinição</button>}</div>
+      <div className="ops-actions"><button className="ops-primary" disabled={busy || (reset?(!verified||!globalAck):directPassword.length<8)}>{busy ? 'Processando...' : reset ? 'Redefinir e gerar senha temporária' : 'Salvar usuário e senha'}</button>{reset && <button type="button" disabled={busy} onClick={() => { setReset(null); setVerified(false); setGlobalAck(false); }}>Cancelar redefinição</button>}</div>
     </form><p role="status">{message}</p>
   </section>;
 }

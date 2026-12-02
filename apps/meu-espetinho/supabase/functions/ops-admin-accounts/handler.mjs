@@ -35,7 +35,10 @@ export function accountHandler(server, { now = () => new Date(), makePassword = 
       const user = auth.data.user;
       if (Number(request.headers.get('Content-Length') || 0) > 12000) throw failure('request_too_large');
       let body; try { body = await request.json(); } catch { throw failure('invalid_json'); }
-      if (!body || !['status', 'complete', 'create', 'reset'].includes(body.action)) throw failure('invalid_action');
+      if (!body || !['status', 'complete', 'create', 'create_direct', 'reset'].includes(body.action)) throw failure('invalid_action');
+      const direct=body.action==='create_direct';
+      const creating=body.action==='create'||direct;
+      if(direct){if(typeof body.password!=='string'||body.password.length<8||body.password.length>128)throw failure('password_minimum_8');body.reason='Cadastro direto pelo administrador';body.identity_verified=true;}
       const current = await checked(server.from('operation_password_requirements').select('*').eq('user_id', user.id).maybeSingle());
       if (body.action === 'status') {
         const required = Boolean(current?.required || user.app_metadata?.ops_password_required);
@@ -64,31 +67,40 @@ export function accountHandler(server, { now = () => new Date(), makePassword = 
       if (!accountRoles[body.app] || !uuid.test(body.scope_id)) throw failure('invalid_scope');
       if (body.identity_verified !== true || typeof body.reason !== 'string' || body.reason.trim().length < 5 || body.reason.length > 500) throw failure('identity_and_reason_required');
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-      if (body.action === 'create' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !accountRoles[body.app].includes(body.role) || typeof body.full_name !== 'string' || body.full_name.trim().length < 2 || body.full_name.length > 120)) throw failure('invalid_user');
+      if (creating && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !accountRoles[body.app].includes(body.role) || typeof body.full_name !== 'string' || body.full_name.trim().length < 2 || body.full_name.length > 120)) throw failure('invalid_user');
       if (body.action === 'reset' && (!uuid.test(body.user_id) || body.global_reset_ack !== true)) throw failure('reset_confirmation_required');
       const context = await checked(server.rpc('ops_account_context', { actor: user.id, a: body.app, s: body.scope_id, e: email || null, uid: body.user_id || null }));
-      if (body.action === 'create' && context.user_id) throw failure('account_exists_use_link', 409);
+      if (creating && context.user_id) throw failure('account_exists_use_link', 409);
       if (body.action === 'reset' && (!context.user_id || !context.member_active)) throw failure('active_member_required', 403);
       if (context.protected || context.user_id === user.id) throw failure('protected_account', 403);
       if (body.action === 'reset' && !context.email_confirmed && body.confirm_email !== true) throw failure('email_confirmation_required', 409);
       leaseEmail = context.email || email; leaseToken = crypto.randomUUID();
       if (!await checked(server.rpc('ops_account_lease', { e: leaseEmail, k: leaseToken, done: false }))) throw failure('account_busy', 409);
-      const password = makePassword();
+      const password = direct?body.password:makePassword();
       let target = context.user_id;
-      if (body.action === 'create') {
+      if (creating) {
         const created = await checked(server.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: body.full_name.trim(), product: body.app }, app_metadata: { ops_password_required: true } }));
         target = created?.user?.id;
         if (!target) throw failure('account_creation_unknown', 503);
       }
       const resetId = crypto.randomUUID(), expires = new Date(now().getTime() + 86400000).toISOString();
-      await checked(server.from('operation_password_requirements').upsert({ user_id: target, app: body.app, scope_id: body.scope_id, reset_id: resetId, required: true, temporary_hash: await passwordHash(password), issued_at: now().toISOString(), expires_at: expires, created_by: user.id, completed_at: null }));
+      await checked(server.from('operation_password_requirements').upsert({ user_id: target, app: body.app, scope_id: body.scope_id, reset_id: resetId, required: true, temporary_hash: direct?null:await passwordHash(password), issued_at: now().toISOString(), expires_at: expires, created_by: user.id, completed_at: null }));
       if (body.action === 'reset') {
         const targetUser = await checked(server.auth.admin.getUserById(target));
         await checked(server.auth.admin.updateUserById(target, { password, ...(body.confirm_email === true ? { email_confirm: true } : {}), app_metadata: { ...targetUser.user.app_metadata, ops_password_required: true } }));
       }
-      await checked(server.rpc('ops_account_bind_audit', { actor: user.id, a: body.app, s: body.scope_id, u: target, member_role: body.action === 'create' ? body.role : null, full_name: body.action === 'create' ? body.full_name.trim() : null, reason: body.reason.trim(), reset: body.action === 'reset', reset_ref: resetId }));
+      await checked(server.rpc('ops_account_bind_audit', { actor: user.id, a: body.app, s: body.scope_id, u: target, member_role: creating ? body.role : null, full_name: creating ? body.full_name.trim() : null, reason: body.reason.trim(), reset: body.action === 'reset', reset_ref: resetId }));
       // Only sessions created AFTER the Auth password update may complete the change.
       await checked(server.from('operation_password_requirements').update({ issued_at: now().toISOString() }).eq('user_id', target).eq('reset_id', resetId));
+      if(direct){
+        // Release only after membership binding succeeded. Any partial failure remains gated.
+        const directUser=await checked(server.auth.admin.getUserById(target));
+        await checked(server.auth.admin.updateUserById(target,{app_metadata:{...directUser.user.app_metadata,ops_password_required:false}}));
+        const released=await checked(server.from('operation_password_requirements').update({required:false,temporary_hash:null,completed_at:now().toISOString()}).eq('user_id',target).eq('reset_id',resetId).select('user_id'));
+        if(!released?.length)throw failure('account_activation_failed',503);
+        await checked(server.from('operation_audit').insert({app:body.app,scope_id:body.scope_id,actor_id:user.id,action:'account_created_with_direct_password',details:{user_id:target,role:body.role}}));
+        return reply(200,{ok:true,email:leaseEmail,user_id:target,direct:true});
+      }
       return reply(200, { ok: true, email: leaseEmail, temporary_password: password, expires_at: expires });
     } catch (error) {
       return reply(error?.status || 503, { error: error?.status ? error.message : 'operation_failed' });
