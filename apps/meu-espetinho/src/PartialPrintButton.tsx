@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import {printReceipt} from '@gritnews/operations';
-import {accountCall,accountDocument,type AccountReceipt as Receipt} from './accountApi';
+import {accountCall,loadAccountDocument,type AccountReceipt as Receipt} from './accountApi';
 import {mobileError} from './mobileApi';
 import AccountReceipt from './AccountReceipt';
 export default function PartialPrintButton({client,scope,orderId,label,disabled=false}:{client:any;scope:string;orderId:string;label:string;disabled?:boolean}){
@@ -12,9 +12,8 @@ export default function PartialPrintButton({client,scope,orderId,label,disabled=
    const receipt=await accountCall<Receipt>(client,'receipt',scope,{order_id:orderId});
    if(receipt.closedAt)throw Error('Esta conta já foi fechada. Atualize as comandas para consultar o cupom final.');
    if(popup.closed)throw Error('A janela de impressão foi fechada. Toque em Imprimir parcial para tentar novamente.');
-   const doc=accountDocument(receipt);doc.data.documentTitle='PARCIAL DE CONSUMO — NÃO FISCAL';doc.data.date=new Date().toISOString();
-   doc.data.status=[doc.data.status,'Conferência de consumo. A conta permanece aberta.'].filter(Boolean).join(' · ');
-   doc.preferences.footer='Confira os itens com a equipe. Esta parcial não comprova pagamento.';
+   const doc=await loadAccountDocument(client,scope,receipt);doc.data.documentTitle='PARCIAL DE CONSUMO — NÃO FISCAL';doc.data.date=new Date().toISOString();
+   doc.data.status=[doc.data.status,'Conferência de consumo. A conta permanece aberta. Esta parcial não comprova pagamento.'].filter(Boolean).join(' · ');
    await printReceipt(doc.data,doc.preferences,popup);
   }catch(e){try{popup?.close()}catch{}setError(e instanceof Error&&/^(Permita|Esta conta|A janela)/.test(e.message)?e.message:mobileError(e));}
   finally{lock.current=false;setBusy(false)}

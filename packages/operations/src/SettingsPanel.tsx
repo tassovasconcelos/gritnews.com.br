@@ -1,3 +1,4 @@
+import {loadPreferences} from './preferences';
 import { useCallback, useEffect, useState } from "react";
 import {
   defaultPreferences,
@@ -27,18 +28,7 @@ export function usePreferences(
     setReady(false);
     setError("");
     try {
-      const { data, error: e } = await client
-        .from("operation_preferences")
-        .select("preferences")
-        .eq("app", app)
-        .eq("scope_id", scopeId)
-        .maybeSingle();
-      if (e) throw e;
-      setValue({
-        ...defaultPreferences,
-        ...JSON.parse(fallbackKey),
-        ...(data?.preferences || {}),
-      });
+      setValue(await loadPreferences(client,app,scopeId,JSON.parse(fallbackKey)));
       setReady(true);
     } catch {
       setError("Não foi possível carregar as configurações. Tente atualizar.");

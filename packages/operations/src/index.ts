@@ -18,3 +18,5 @@ export * from "./OperationHub";
 export * from "./supportNavigation";
 
 export * from "./request";
+
+export * from "./preferences";
