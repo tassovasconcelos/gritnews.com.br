@@ -61,9 +61,9 @@ Produtos → Couvert e Happy Hour na web; Mais → Couvert e Happy Hour no gesto
 
 Na aba Happy Hour, selecionar produto cadastrado e preço promocional próprio, inserir/atualizar. Ativar Happy Hour libera os produtos marcados; desativar bloqueia novos lançamentos desses produtos. Bloquear/Liberar produto permite controle individual. Retirar do Happy Hour devolve o produto à venda normal e ao preço de cadastro. Preço dos itens existentes na comanda não é alterado. Promoção compartilha o mesmo produto e estoque, sem duplicação.
 
-Comandas na web, ou Conferir contas no gestor → Comandas fechadas · ajustes. Abrir a conta, marcar Retirar taxa de serviço e/ou Retirar couvert artístico, justificar e salvar. O recibo e faturamento mostram total ajustado. Venda, recebimentos e snapshot fiscal originais permanecem imutáveis para auditoria. O desconto fica separado e sinaliza a devolução pendente. Após devolver manualmente, a gestão marca Já devolvi e registra a forma; a ação apenas registra a devolução já realizada, sem executar transação de gateway. Relatório de ajustes mostra descontos, devoluções e pendências. Conferência original não é novo recebimento.
+Comandas na web, ou Conferir contas no gestor → Gestão de comandas e taxas. Abrir a conta, marcar Retirar taxa de serviço e/ou Retirar couvert artístico, justificar e salvar. O recibo e faturamento mostram total ajustado. Venda, recebimentos e snapshot fiscal originais permanecem imutáveis para auditoria. O desconto fica separado e sinaliza a devolução pendente. Após devolver manualmente, a gestão marca Já devolvi e registra a forma; a ação apenas registra a devolução já realizada, sem executar transação de gateway. Relatório de ajustes mostra descontos, devoluções e pendências. Conferência original não é novo recebimento.
 
-Contas fiadas exigem conciliação do crédito e não são ajustadas por este fluxo. A alteração não cancela/reemite documento fiscal. Fiscal emitido deve ser tratado no fluxo fiscal próprio. Impressora física, instalação e envio efetivo WhatsApp exigem validação separada.
+Contas fiadas também podem ter taxas dispensadas pela gestão: o desconto reduz a dívida existente, identificado como abatimento sem recebimento; eventual excedente fica como devolução pendente. A alteração não cancela/reemite documento fiscal. Fiscal emitido deve ser tratado no fluxo fiscal próprio. Impressora física, instalação e envio efetivo WhatsApp exigem validação separada.
 
 Aplicar operation-extras.sql após partial-payments.sql, antes do frontend. Não reaplicar APIs antigas sobre esta versão.
 
@@ -72,3 +72,15 @@ Aplicar operation-extras.sql após partial-payments.sql, antes do frontend. Não
 Cada comanda aberta tem Imprimir parcial na faixa de contas e no cartão da lista, tanto na web como no garçom; também está dentro do atendimento e na lista de contas abertas do gestor. Um clique reserva a janela de impressão e consulta a pré-conta atual no servidor. O documento informa itens, quantidades, valores, couvert, taxa de serviço, pagamentos parciais registrados e saldo restante. Identifica PARCIAL DE CONSUMO — NÃO FISCAL, horário de emissão e conta aberta.
 
 Imprimir não encerra nem solicita fechamento, não registra recebimento e não altera itens ou estoque. O cliente confere e a equipe corrige pelo atendimento existente, respeitando as permissões. Depois da correção, imprimir novamente consulta novos dados. Se o navegador bloquear a janela, há Abrir prévia da conta como alternativa. Cancelar a impressão não muda a comanda. Impressão física depende da impressora configurada no aparelho e não foi executada durante os testes.
+
+## Central profissional de comandas e permissões
+
+Em Comandas (web) ou Conferir contas (gestor), a central Gestão de comandas e taxas permite filtrar Todas/Abertas/Fechadas e buscar mesa, comanda ou cliente em todas as páginas. O histórico informa responsável, data, motivo, ação e valores antes/depois; incorpora também registros de ajustes anteriores da auditoria, sem inventar valores ausentes.
+
+Somente gerente, proprietário e Super Admin com sessão de suporte válida e específica da empresa podem editar taxas, consultar o histórico e reimprimir contas fechadas já ajustadas. Garçom e caixa não recebem essa permissão. A impressão da parcial de uma conta aberta pelo garçom continua disponível. O controle é validado no servidor, inclusive para chamadas diretas e sessão de suporte expirada.
+
+Dispensa de serviço/couvert em conta aberta permanece salva para os demais atendentes. O garçom pode concluir o recebimento com o total autorizado; não pode reintroduzir o couvert dispensado. Se o desconto reduzir o total abaixo dos parciais já recebidos, a taxa é retirada e o excedente fica destacado para conferência da gestão; a conta permanece aberta, sem gerar recebimento ou estorno automático.
+
+No fiado fechado, o desconto é abatido da dívida atual do cliente uma única vez, com descrição específica e is_fee_adjustment=true. Não é dinheiro recebido e não é inserido em payments_received. Se a dívida já estiver paga, o valor não torna o saldo negativo: aparece como devolução pendente. Abatimentos do fiado e devoluções ficam separados no resumo e no cupom.
+
+Aplicar management-adjustments.sql após operation-extras.sql e antes do novo frontend. Venda, recebimentos e snapshot fiscal originais continuam preservados.
