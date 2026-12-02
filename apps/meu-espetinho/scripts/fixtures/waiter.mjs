@@ -1,8 +1,8 @@
 import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const owner=id(1),waiter=id(2),cashier=id(3),stranger=id(4),tenant=id(10),other=id(11),product=id(20),foreign=id(21),order=id(30);
-async function fixture({mobile=false,review=false}={}){
- mobile=mobile||review;
+async function fixture({mobile=false,review=false,service=false}={}){
+ review=review||service;mobile=mobile||review;
  const db=new PGlite();
  const schema=await readFile(new URL('../../supabase/schema.sql',import.meta.url),'utf8');
  await db.exec(`create role anon;create role authenticated;create schema auth;create schema private;
@@ -36,6 +36,11 @@ create table order_activity_logs(id uuid default gen_random_uuid(),tenant_id uui
   await db.exec(await readFile(new URL('../../supabase/mobile-experiences.sql',import.meta.url),'utf8'));
  }
  if(review){await db.exec('alter table inventory_movements add column created_by uuid;');await db.exec(await readFile(new URL('../../supabase/account-review.sql',import.meta.url),'utf8'));}
+ if(service){
+  await db.exec('create table fiscal_documents(id uuid primary key default gen_random_uuid(),tenant_id uuid,order_id uuid,snapshot jsonb);create table fiscal_events(tenant_id uuid,document_id uuid,actor_id uuid,event text);grant select on fiscal_documents,fiscal_events to authenticated;');
+  await db.exec(await readFile(new URL('../../supabase/service-charge.sql',import.meta.url),'utf8'));
+  await db.exec('create trigger fiscal_order_guard before insert or update on orders for each row execute function private.guard_fiscal_order();create trigger fiscal_sale_capture after insert or update on orders for each row execute function private.capture_fiscal_sale();');
+ }
  await as(db,waiter);return db;
 }
 async function as(db,u){await db.exec(`reset role;select set_config('request.jwt.claim.sub','${u}',false);set role authenticated`)}
