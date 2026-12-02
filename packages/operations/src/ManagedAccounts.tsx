@@ -27,7 +27,7 @@ async function accountAction(client: any, body: Record<string, unknown>) {
   return data;
 }
 
-export function AdminAccounts({ client, app, scopeId }: { client: any; app: OperationApp; scopeId: string }) {
+export function AdminAccounts({ client, app, scopeId, onChanged }: { client: any; app: OperationApp; scopeId: string; onChanged?: () => void }) {
   const [accounts, setAccounts] = useState<Account[]>([]), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const [email, setEmail] = useState(''), [name, setName] = useState(''), [role, setRole] = useState('manager'), [reason, setReason] = useState('');
   const [verified, setVerified] = useState(false), [reset, setReset] = useState<Account | null>(null), [globalAck, setGlobalAck] = useState(false);
@@ -54,7 +54,7 @@ export function AdminAccounts({ client, app, scopeId }: { client: any; app: Oper
         user_id: reset?.user_id, reason, identity_verified: verified, confirm_email: verified, global_reset_ack: globalAck });
       if (view !== requestVersion.current) return;
       if(reset)setCredential(data);else{setDirectCredential({email:data.email,password:directPassword});setDirectPassword('');setShowDirect(false);setName('');setEmail('');setMessage('Usuário criado. Já pode entrar com e-mail e senha.');}
-      setReset(null); setReason(''); setVerified(false); setGlobalAck(false); await load();
+      setReset(null); setReason(''); setVerified(false); setGlobalAck(false); await load();onChanged?.();
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Falha ao alterar a conta.'); }
     finally { setBusy(false); }
   }
