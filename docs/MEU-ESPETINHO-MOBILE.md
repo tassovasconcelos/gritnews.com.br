@@ -7,22 +7,30 @@ O perfil ativo no banco decide o acesso. Garçom (`attendant`) sempre abre o ate
 1. Entrar com a conta individual e senha.
 2. Abrir mesa ou comanda; selecionar ou cadastrar o cliente com nome e telefone opcional.
 3. Buscar produtos por nome ou categoria e tocar para lançar. Aguardar a confirmação de gravação.
-4. Tocar em **Solicitar fechamento**. A conta permanece aberta para o caixa receber e concluir. Novos itens ficam bloqueados; somente caixa ou gestão pode liberá-los.
+4. Tocar em **Receber e fechar**, informar a forma e o valor recebido e confirmar. Em dinheiro, o aplicativo calcula o troco; PIX e cartão exigem o total exato. A venda e a baixa de estoque são registradas uma única vez. A mesa é liberada e a conta fica **Pendente de conferência**.
+5. Abrir **Minhas contas** para prestar contas. As pendências continuam visíveis nos dias seguintes. A gestão marca **OK, conta conferida** ou aponta uma divergência.
+6. Em uma conta aberta ou nas próprias contas fechadas, tocar em **Conta · WhatsApp · imprimir** para revisar o telefone, abrir o WhatsApp com o texto, imprimir, compartilhar a imagem ou salvar PNG. O envio é confirmado no WhatsApp pelo operador. A pré-conta informa que o pagamento ainda não foi registrado; a conta fechada mostra o recebimento informado e a situação da conferência.
 
-O atendimento recebe apenas produtos ativos sem custo/estoque, clientes sem fiado/notas e contas abertas. Não recebe vendas encerradas, financeiro ou gestão. Alterar a URL não aumenta permissões. Uma confirmação repetida do mesmo lançamento não duplica o produto.
+O atendimento recebe produtos ativos sem custo/estoque, clientes sem fiado/notas, contas abertas e somente os próprios fechamentos para prestação de contas. Não recebe o histórico financeiro dos outros garçons. Alterar a URL não aumenta permissões. Uma confirmação repetida do mesmo lançamento ou fechamento não duplica a operação. O registro do recebimento não aciona cobrança em gateway.
 
 ## Gestor
 
 Resumo, Vendas, Mesas, Clientes, Estoque e Mais. Selecionar Hoje, 7 dias, 30 dias ou datas próprias. Vendas usam a data de fechamento; visitas identificadas usam a abertura da comanda. O período usa o horário de Brasília. Mesas abertas, estoque e fiado a receber mostram a situação atual. As vendas têm paginação de 50 contas. As movimentações de estoque mostram as últimas 100 do período. A versão completa fica em **Mais → Abrir versão web completa**.
 
+Em **Conferir contas**, filtrar por responsável e período. A aba Pendentes reúne os fechamentos ainda não conferidos, inclusive de dias anteriores. Abrir a conta, conferir o consumo, a forma recebida, o valor entregue e o troco; marcar **OK, conta conferida**. Esse OK não registra uma nova venda, recebimento ou movimentação de estoque. Somente gerente e proprietário conferem. Divergências exigem uma observação e permanecem pendentes de resolução; não alteram ou estornam o recebimento automaticamente. Vendas e recebimentos já incluem as contas pendentes de conferência.
+
 ## Instalação e conexão
 
 Abrir o acesso da empresa com `mode=waiter` ou `mode=manager` e tocar em **Instalar**. O manifesto preserva o identificador da empresa e o modo, sem sessão de suporte. No iPhone, usar Safari → Compartilhar → Adicionar à Tela de Início. Instalar não concede acesso; o vínculo ativo e o perfil continuam obrigatórios.
+
+Links de instalação separados: `/instalar?mode=waiter&operation_scope=UUID` e `/instalar?mode=manager&operation_scope=UUID`. Disponíveis nas configurações da operação e em Mais no gestor.
 
 Os dados atualizam a cada 30 segundos com a página visível e ao voltar ao aplicativo. O botão Atualizar permite conferir imediatamente. Pedidos precisam de conexão e só são confirmados após a resposta do servidor. Se um lançamento ficar incerto, usar **Confirmar último lançamento** antes de continuar.
 
 ## Publicação e validação
 
 Aplicar `apps/meu-espetinho/supabase/mobile-experiences.sql` em duas etapas: primeiro a API e o bloqueio de itens; publicar o frontend; somente depois aplicar o bloco final de políticas restritivas. O frontend depende da API. Um rollback de frontend exige reverter também as novas políticas para não interromper o atendimento legado.
+
+Depois da base mobile, aplicar `apps/meu-espetinho/supabase/account-review.sql` antes do frontend de conferência. A tabela privada guarda o recibo do fechamento e sua revisão; não concede acesso direto ao atendente. A autorização para fechar é criada somente pelo procedimento validado no servidor, na mesma transação do recebimento e estoque.
 
 Validação automatizada: `test:waiter` cobre acesso por perfil, isolamento entre empresas, cadastro sem duplicação, itens idempotentes, fechamento sem recebimento, bloqueio/liberação, datas e totais gerenciais, manifesto e servidor HTTP. `test:fiscal` mantém a cobertura de regressão fiscal. A compilação valida os componentes. Instalação em aparelho e operação visual autenticada devem ser conferidas separadamente; esses testes não comprovam instalação física.
