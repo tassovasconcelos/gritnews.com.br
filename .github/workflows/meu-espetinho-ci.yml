@@ -45,6 +45,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
+      - name: Waiter ordering, permissions and category tests
+        run: pnpm run test:waiter
       - name: Fiscal database and receipt tests
         run: pnpm run test:fiscal
       - name: Shared settings, catalog and access tests
