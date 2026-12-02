@@ -26,6 +26,7 @@ export type Order = {
   closedByName?: string;
   openedAt: string;
   closedAt?: string;
+  closeRequestedAt?: string;
   items: OrderItem[];
   status: 'open' | 'paid';
 };
