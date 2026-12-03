@@ -533,7 +533,8 @@ async function mountTeamIdeas(host,actor,scope){
    }
    entry.append(author,description);
    const operation=Array.from(filterCompany.options).find(option=>option.value===item.company)?.text||item.company;
-   entry.append(el('p',operation+' · '+dateText(item.created_at)));
+   const categoryName={dica:'Dica',ideia:'Ideia',melhoria:'Melhoria',oportunidade:'Oportunidade'}[item.category];
+   entry.append(el('p',[categoryName,operation,dateText(item.created_at)].filter(Boolean).join(' · ')));
    entry.append(el('p','Relevância: '+(relevance[item.relevance]||'A avaliar')));
    const timeline=el('details',''), events=el('ol','');
    timeline.append(el('summary','Histórico e devolutivas'),events);entry.append(timeline);
