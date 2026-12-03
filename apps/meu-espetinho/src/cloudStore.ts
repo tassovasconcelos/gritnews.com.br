@@ -46,7 +46,7 @@ async function ensureSeedProducts(tenantId: string) {
   const { data: existing } = await supabase.from('products').select('id').eq('tenant_id', tenantId).limit(1);
   if (existing?.length) return;
   const categoryNames = ['Espetinhos', 'Bebidas', 'Acompanhamentos', 'Outros'];
-  const { data: currentCategories } = await supabase.from('categories').select('id,name').eq('tenant_id', tenantId);
+  const { data: currentCategories } = await supabase.from('categories').select('id,name,active,happy_hour_menu').eq('tenant_id', tenantId);
   const categories = [...(currentCategories || [])] as { id: string; name: string }[];
   for (let i = 0; i < categoryNames.length; i++) {
     const name = categoryNames[i];
@@ -74,20 +74,21 @@ export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:bool
   if(seed)await ensureSeedProducts(tenantId);
   const [tenantRes, categoriesRes, productsRes, ordersRes, itemsRes, customersRes, adjustmentsRes] = await Promise.all([
     supabase.from('tenants').select('name,address,phone,logo_url,happy_hour_enabled').eq('id', tenantId).single(),
-    supabase.from('categories').select('id,name').eq('tenant_id', tenantId),
-    supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty,item_kind,happy_hour,happy_hour_price').eq('tenant_id', tenantId).order('created_at'),
-    supabase.from('orders').select('id,label,status,opened_at,closed_at,customer_id,assigned_to,opened_by,closed_by,close_requested_at,total,discount,service_fee,service_percent,service_waived_by,cover_waived_by').eq('tenant_id', tenantId).in('status',['open','closed']).order('opened_at', { ascending: false }),
-    supabase.from('order_items').select('order_id,product_id,product_name,unit_price,quantity,created_at,item_kind').eq('tenant_id', tenantId),
+    supabase.from('categories').select('id,name,active,happy_hour_menu').eq('tenant_id', tenantId),
+    supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty,item_kind,happy_hour,happy_hour_price,friend_price').eq('tenant_id', tenantId).order('created_at'),
+    supabase.from('orders').select('id,label,status,opened_at,closed_at,customer_id,assigned_to,opened_by,closed_by,close_requested_at,total,discount,service_fee,service_percent,service_waived_by,cover_waived_by,price_table,pricing_started_at').eq('tenant_id', tenantId).in('status',['open','closed']).order('opened_at', { ascending: false }),
+    supabase.from('order_items').select('order_id,product_id,product_name,unit_price,quantity,created_at,item_kind,item_revision,note').eq('tenant_id', tenantId),
     supabase.from('customers').select('id,name,phone').eq('tenant_id', tenantId),
     supabase.rpc('me_extra',{a:'adjustments_map',s:tenantId}),
   ]);
   if (tenantRes.error || productsRes.error || ordersRes.error || itemsRes.error || adjustmentsRes.error) return null;
   const categoryMap = new Map((categoriesRes.data || []).map((c: any) => [c.id, c.name]));
+  const categoryData=new Map((categoriesRes.data||[]).map((c:any)=>[c.id,c]));const happyCategory=(categoriesRes.data||[]).find((c:any)=>c.happy_hour_menu);
   const customerMap = new Map((customersRes.data || []).map((c: any) => [c.id, c]));
   const userIds=(ordersRes.data||[]).flatMap((o:any)=>[o.assigned_to,o.opened_by,o.closed_by]).filter(Boolean) as string[];
   const names=await profileMapFor(userIds);
   const products: Product[] = (productsRes.data || []).map((p: any) => ({
-    id:p.id,name:p.name,basePrice:Number(p.price),price:Number(p.happy_hour?p.happy_hour_price??p.price:p.price),itemKind:p.item_kind,happyHour:p.happy_hour,category:categoryMap.get(p.category_id)||'Outros',active:Boolean(p.active)&&(!p.happy_hour||!!(tenantRes.data as any)?.happy_hour_enabled),catalogActive:Boolean(p.active),
+    id:p.id,name:p.name,friendPrice:p.friend_price==null?null:Number(p.friend_price),basePrice:Number(p.price),price:Number(p.happy_hour?p.happy_hour_price??p.price:p.price),itemKind:p.item_kind,happyHour:p.happy_hour,happyHourPrice:p.happy_hour_price==null?null:Number(p.happy_hour_price),category:p.happy_hour?'Happy Hour':categoryMap.get(p.category_id)||'Outros',catalogCategory:categoryMap.get(p.category_id)||'Outros',categoryAvailable:p.happy_hour?(happyCategory as any)?.active!==false:(categoryData.get(p.category_id) as any)?.active!==false&&!(categoryData.get(p.category_id) as any)?.happy_hour_menu,active:Boolean(p.active)&&(p.happy_hour?!!(tenantRes.data as any)?.happy_hour_enabled&&(happyCategory as any)?.active!==false:(categoryData.get(p.category_id) as any)?.active!==false&&!(categoryData.get(p.category_id) as any)?.happy_hour_menu),catalogActive:Boolean(p.active),
     stockQty:Number(p.stock_qty||0),cost:p.cost==null?undefined:Number(p.cost),description:p.description||undefined,imageUrl:p.image_url||undefined,
   }));
   const items = itemsRes.data || [];
@@ -97,7 +98,7 @@ export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:bool
       id: o.id,label:o.label,customer:customer?.name||o.label,customerId:customer?.id,customerPhone:customer?.phone||undefined,
       source:customer?'customer':o.label.toLowerCase().startsWith('mesa ')?'table':'free',assignedTo:o.assigned_to||undefined,assignedName:o.assigned_to?names.get(o.assigned_to):undefined,
       openedBy:o.opened_by||undefined,openedByName:o.opened_by?names.get(o.opened_by):undefined,closedBy:o.closed_by||undefined,closedByName:o.closed_by?names.get(o.closed_by):undefined,
-      coverWaived:!!o.cover_waived_by,total:Number(((adjustmentsRes.data as any)?.orders||[]).find((a:any)=>a.id===o.id)?.total??o.total),originalTotal:Number(o.total),discount:Number(o.discount),serviceFee:Number(o.service_fee),servicePercent:Number(o.service_percent),serviceWaived:!!o.service_waived_by,openedAt:o.opened_at,closeRequestedAt:o.close_requested_at||undefined,closedAt:o.closed_at||undefined,status:o.status==='closed'?'paid':'open',items:items.filter((i:any)=>i.order_id===o.id).map((i:any)=>({productId:i.product_id||`legacy-${o.id}-${i.product_name}`,name:i.product_name,kind:i.item_kind,qty:Number(i.quantity),unitPrice:Number(i.unit_price),createdAt:i.created_at||o.opened_at})),
+      paid:Number(((adjustmentsRes.data as any)?.openBalances||[]).find((b:any)=>b.id===o.id)?.paid||0),remaining:Number(((adjustmentsRes.data as any)?.openBalances||[]).find((b:any)=>b.id===o.id)?.remaining??o.total),serviceTotal:Number(((adjustmentsRes.data as any)?.openBalances||[]).find((b:any)=>b.id===o.id)?.total??o.total),priceTable:o.price_table,pricingLocked:!!o.pricing_started_at,coverWaived:!!o.cover_waived_by,total:Number(((adjustmentsRes.data as any)?.orders||[]).find((a:any)=>a.id===o.id)?.total??o.total),originalTotal:Number(o.total),discount:Number(o.discount),serviceFee:Number(o.service_fee),servicePercent:Number(o.service_percent),serviceWaived:!!o.service_waived_by,openedAt:o.opened_at,closeRequestedAt:o.close_requested_at||undefined,closedAt:o.closed_at||undefined,status:o.status==='closed'?'paid':'open',items:items.filter((i:any)=>i.order_id===o.id).map((i:any)=>({productId:i.product_id||`legacy-${o.id}-${i.product_name}`,revision:i.item_revision,note:i.note,name:i.product_name,kind:i.item_kind,qty:Number(i.quantity),unitPrice:Number(i.unit_price),createdAt:i.created_at||o.opened_at})),
     } as Order;
   });
   const tenant = tenantRes.data as any;
