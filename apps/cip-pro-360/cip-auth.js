@@ -433,7 +433,7 @@ async function mountTeamIdeas(host,actor,scope){
  }
  const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
- root.innerHTML='<header class="ideas-header"><div><h1>Central de Ideias</h1><p>'+(canReview?'Acompanhe os protocolos, consulte as contribuições de cada autor e registre suas devolutivas.':'Envie sua ideia e acompanhe as respostas da equipe.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app de ideias</a></header><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="IdeiaProh-000-DDMMAAAA"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
+ root.innerHTML='<header class="ideas-header"><div><h1>Central de Ideias</h1><p>'+(canReview?'Consulte protocolos e responda aos autores.':'Envie e acompanhe suas ideias.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app de ideias</a></header><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="Protocolo"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
@@ -513,9 +513,9 @@ async function mountTeamIdeas(host,actor,scope){
   if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
   for(const item of rows){
    const entry=el('article','');entry.className='card';
-   const heading=el('div',''),badge=el('span',labels[item.stage]||'Etapa indisponível');
+   const heading=el('div',''),badge=el('span',labels[item.stage]||'Sem etapa');
    heading.className='ideas-card-heading';badge.className='ideas-stage';badge.dataset.stage=item.stage;
-   const identity=el('div',''),protocol=el('small',item.protocol||'Protocolo indisponível');
+   const identity=el('div',''),protocol=el('small',item.protocol||'Sem protocolo');
    protocol.className='ideas-protocol';identity.append(protocol,el('h3',item.title));
    heading.append(identity,badge);entry.append(heading);
    const description=el('p',item.description);description.className='ideas-description';
@@ -536,8 +536,7 @@ async function mountTeamIdeas(host,actor,scope){
    }
    entry.append(author,description);
    const operation=Array.from(filterCompany.options).find(option=>option.value===item.company)?.text||item.company;
-   const categoryName={dica:'Dica',ideia:'Ideia',melhoria:'Melhoria',oportunidade:'Oportunidade'}[item.category];
-   entry.append(el('p',[categoryName,operation,dateText(item.created_at)].filter(Boolean).join(' · ')));
+   entry.append(el('p',item.category+' · '+operation+' · '+dateText(item.created_at)));
    entry.append(el('p','Relevância: '+(relevance[item.relevance]||'A avaliar')));
    const timeline=el('details',''), events=el('ol','');
    timeline.append(el('summary','Histórico e devolutivas'),events);entry.append(timeline);
@@ -622,7 +621,7 @@ async function mountTeamIdeas(host,actor,scope){
      });
     }
     const response=el('details','');response.className='ideas-response';
-    response.append(el('summary','Enviar devolutiva ou registrar relevância'),reply,score,controls);
+    response.append(el('summary','Devolutiva e relevância'),reply,score,controls);
     entry.append(response);
    }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
@@ -656,7 +655,7 @@ async function mountTeamIdeas(host,actor,scope){
    }
    list.append(entry);
   }
-  const pagination=el('nav','');pagination.className='ideas-pages';pagination.setAttribute('aria-label','Páginas de contribuições');
+  const pagination=el('nav','');pagination.className='ideas-pages';pagination.setAttribute('aria-label','Paginação');
   for(const [offset,label] of [[-1,'Página anterior'],[1,'Próxima página']]){
    const button=el('button',label);button.type='button';button.disabled=offset<0?page===0:(page+1)*pageSize>=(result.count||0);
    button.className='btn secondary';button.addEventListener('click',()=>{page+=offset;void draw();});pagination.append(button);
