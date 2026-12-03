@@ -10,7 +10,7 @@ export function mountAdmin({db,onDispose}){
  const api=async body=>{const result=await db.functions.invoke('cip-admin',{body});if(result.error||result.data?.error)throw Error(result.data?.error??'operation_failed');return result.data;};
  async function load(){if(loading||!live())return;loading=true;status.textContent='Consultando usuários e convites…';
   try{const data=await api({action:'list'});if(!live())return;users=data.users??[];invites=data.invites??[];
-   host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc([u.work_profile?.first_name,u.work_profile?.last_name].filter(Boolean).join(' ')||u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.excluded_at?'Excluído do CIP':u.active?'Ativo':'Suspenso'}</span></div><p>${esc(u.email)} · ${esc(u.work_profile?.job==='logistica'?'Logística':ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p><p>${esc(u.work_profile?.workplace||'')} ${esc(u.work_profile?.department||'')}</p><p>${u.pilot_modules?.map(m=>esc(pilotModules[m])).join(' · ')||'Acesso anterior ao piloto'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':u.excluded_at?'':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Editar usuário</button>${!u.excluded_at?` <button type="button" class="btn secondary" data-admin-remove="${esc(u.user_id)}">Excluir do CIP</button>`:''}`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
+   host.querySelector('#cipAdminUsers').innerHTML=users.map(u=>`<article class="card section"><div class="row"><strong>${esc([u.work_profile?.first_name,u.work_profile?.last_name].filter(Boolean).join(' ')||u.email)}</strong><span class="pill ${u.active?'ok':'neutral'}">${u.excluded_at?'Excluído do CIP':u.active?'Ativo':'Suspenso'}</span></div><p>${esc(u.email)} · ${esc(u.work_profile?.job==='logistica'?'Logística':ACCESS_ROLES[u.role]??u.role)} · ${u.companies.map(c=>esc(companies[c]??c)).join(' · ')||'Sem empresa atribuída'}</p><p>${esc(u.work_profile?.workplace||'')} ${esc(u.work_profile?.department||'')}</p><p>${u.pilot_modules?.map(m=>esc(pilotModules[m])).join(' · ')||'Acesso anterior ao piloto'}</p>${u.role==='superadm'?'<span class="mini">Superadm protegido</span>':u.excluded_at?'':`<button class="btn secondary" data-admin-edit="${esc(u.user_id)}">Editar usuário</button>${u.role==='leitura'&&u.pilot_modules?.length===1&&u.pilot_modules[0]==='ideias'? ` <button type="button" class="btn secondary" data-admin-reset="${esc(u.user_id)}">Gerar novo acesso</button>`:''}${!u.excluded_at?` <button type="button" class="btn secondary" data-admin-remove="${esc(u.user_id)}">Excluir do CIP</button>`:''}`}</article>`).join('')||'<p>Nenhum usuário CIP encontrado.</p>';
    host.querySelector('#cipAdminInvites').innerHTML=invites.map(i=>{
     const open=['ready','pending'].includes(i.state);
     const label=i.state==='ready'&&Date.parse(i.expires_at)<Date.now()?'Expirado':({ready:'Aguardando ativação',pending:'Em preparação',revoked:'Revogado',accepted:'Aceito'}[i.state]??i.state);
@@ -23,7 +23,7 @@ export function mountAdmin({db,onDispose}){
      ${i.state==='ready'?`<button type="button" class="btn secondary" data-admin-extend="${esc(i.id)}">Prorrogar por 1 hora</button>`:''}
      <button type="button" class="btn secondary" data-admin-archive="${esc(i.id)}">Excluir convite da lista</button></article>`;
    }).join('')||'<p>Nenhum convite preparado.</p>';
-   host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({invite_archived:'Convite arquivado',user_excluded:'Usuário excluído do CIP',access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
+   host.querySelector('#cipAdminEvents').innerHTML=(data.events??[]).map(e=>`<p class="mini">${esc(new Date(e.created_at).toLocaleString('pt-BR'))} · ${esc({invite_archived:'Convite arquivado',user_excluded:'Usuário excluído do CIP',ideas_password_recovery:'Reemissão de acesso solicitada',access_changed:'Permissão alterada',invite_created:'Convite preparado',invite_revoked:'Convite revogado',invite_extended:'Convite prorrogado por 1 hora',invite_accepted:'Convite aceito'}[e.action]??e.action)}</p>`).join('')||'<p>Sem alterações registradas.</p>';
    status.textContent='Até 200 usuários, 100 convites e 30 eventos recentes. Prorrogar soma 1 hora à validade atual; se venceu, conta a partir de agora. O link CIP permanece o mesmo. O acesso inicial da conta pode exigir novo link se a autenticação também expirou. Após gerar o link, use Preparar e-mail para abrir o convite no seu aplicativo de e-mail.';
   }catch{if(live())status.textContent='Não foi possível consultar a administração. Confira sua sessão e conexão.';}finally{loading=false;}
  }
@@ -126,6 +126,22 @@ ${workFields.map(([key,label,required])=>`<label>${label}<input name="${key}" va
     }catch{if(live())note.textContent='Não foi possível criar o usuário. Confira se o e-mail já tem uma conta ou um convite anterior.';}
     finally{submit.disabled=false;}
    });
+   return;
+  }
+  if(b.dataset.adminReset){
+   const user=users.find(row=>row.user_id===b.dataset.adminReset);
+   if(!user||!window.confirm('Gerar um novo acesso para '+user.email+'? Compartilhe o resultado somente com a pessoa titular.'))return;
+   b.disabled=true;
+   try{
+    const result=await api({action:'reset_direct_ideas',user_id:user.user_id});
+    if(!live())return;
+    editor.innerHTML='<section class="card section"><h3>Novo acesso preparado</h3><p>Entregue os dados diretamente ao titular.</p><label>Dados de acesso<textarea rows="5" readonly data-direct-details></textarea></label><button type="button" class="btn secondary" data-copy-direct>Copiar dados</button> <button type="button" class="btn secondary" data-admin-cancel>Fechar e ocultar</button><p role="status"></p></section>';
+    editor.querySelector('[data-direct-details]').value=result.recovery_url?
+     ['E-mail: '+result.email,'Link pessoal para definir uma nova senha: '+result.recovery_url].join('\n'):
+     ['Central de Ideias: '+result.access_url,'E-mail: '+result.email,'Senha temporária: '+result.temporary_password,'No primeiro acesso, escolha sua nova senha.'].join('\n');
+    editor.querySelector('[data-copy-direct]').focus();
+   }catch{if(live())status.textContent='Não foi possível gerar o acesso. Para contas compartilhadas, use a recuperação na tela de login.';}
+   finally{b.disabled=false;}
    return;
   }
   if(b.hasAttribute('data-copy-direct')){
