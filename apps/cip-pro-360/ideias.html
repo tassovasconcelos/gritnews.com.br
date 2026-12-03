@@ -32,8 +32,20 @@ summary{display:list-item;padding:13px 0}
 #install{width:100%;margin:0 0 12px;min-height:48px;background:#fff4f5;color:#87061c;border:1px solid #a50822}
 #install-help{padding:8px 14px;margin:0 0 16px;border-radius:10px;background:#f7f5f1}
 #install-help p{margin:8px 0}
+
+body{background:radial-gradient(ellipse at top,#f8e9eb 0,transparent 34rem),#f5f4f2}
+main{max-width:780px;padding:clamp(12px,3vw,30px) clamp(12px,4vw,28px) 44px}
+header{padding:8px 0 14px;color:#5d1726;letter-spacing:.04em}
+main>section{border-radius:22px;border-color:#eadde0;box-shadow:0 16px 55px #54203212}
+h1{color:#341b25}
+#idea textarea{min-height:108px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid #a50822;outline-offset:2px}
+#receipt{padding:18px;background:#f1faf4;border-color:#afd1bb;border-left:4px solid #2f8055}
+#receipt .receipt-body{margin:8px 0 12px;color:#2e4d3b;line-height:1.5}
+#history{padding:0 14px 8px;background:#fcf8f8;border:1px solid #eddee2;border-radius:12px}
+@media (max-width:420px){.actions{gap:5px}.actions button,.attach{font-size:.82rem}}
 </style></head><body><main><header><img src="./logo-grupo-prohospital.jpg" alt="Grupo Prohospital"><strong>CIP 360</strong></header><section>
-<h1>Central de Ideias</h1><p class="intro">Conte ao Doquita o que podemos melhorar no nosso dia a dia.</p>
+<h1>Central de Ideias</h1><p class="intro">O que podemos melhorar no nosso dia a dia? Envie do seu jeito e acompanhe a resposta pelo protocolo.</p>
 <button id="install" type="button" aria-controls="install-help" aria-expanded="false">Instalar app</button>
 <div id="install-help" hidden>
 <p><strong>iPhone (Safari)</strong><br>Toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
@@ -64,6 +76,6 @@ summary{display:list-item;padding:13px 0}
 </details>
 <button class="submit" type="submit">Enviar ideia</button>
 </form>
-<div id="receipt" hidden><p><strong>Ideia recebida pelo Doquita</strong></p><p id="receipt-id"></p><p id="receipt-date"></p><button class="secondary" id="copy-protocol" type="button">Copiar protocolo</button> <button class="secondary" id="open-history" type="button">Minhas contribuições</button></div>
+<div id="receipt" role="status" hidden><p><strong>Obrigado por compartilhar sua ideia!</strong></p><p class="receipt-body">Aqui é o Doquita. Sua contribuição foi registrada. Guarde o protocolo para acompanhar a análise e as respostas da equipe.</p><p id="receipt-id"></p><p id="receipt-date"></p><button class="secondary" id="copy-protocol" type="button">Copiar protocolo</button> <button class="secondary" id="open-history" type="button">Minhas contribuições</button></div>
 <p id="status" role="status" aria-live="polite">Verificando acesso…</p>
 <details id="history" hidden><summary>Minhas contribuições</summary><label>Buscar por título ou protocolo<input id="history-search" type="search"></label><label>Etapa<select id="history-stage"><option value="">Todas</option><option value="recebida">Recebida</option><option value="em_analise">Em análise</option><option value="validada">Validada</option><option value="implantada">Implantada</option></select></label><p id="history-count" role="status"></p><ul></ul></details><div class="utility"><a href="./">Abrir o CIP 360</a><button class="secondary" id="logout" type="button" hidden>Sair</button></div></section></main><script type="module" src="./ideas-app.mjs"></script></body></html>

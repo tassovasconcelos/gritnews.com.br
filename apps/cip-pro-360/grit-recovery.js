@@ -8,8 +8,13 @@ const $=id=>document.getElementById(id);
 let ready=false;
 async function initialize(){
  try{
-  await client.auth.getSession();
   if(!isRecovery)throw Error('invalid');
+  const token=params.get('token_hash');
+  if(token){
+   history.replaceState(null,'',location.pathname);
+   const verification=await client.auth.verifyOtp({type:'recovery',token_hash:token});
+   if(verification.error)throw Error('invalid');
+  }else await client.auth.getSession();
   const {data,error}=await client.auth.getUser();
   if(error||!data?.user)throw Error('invalid');
   $('recoveryAccount').textContent='Conta validada: '+data.user.email;

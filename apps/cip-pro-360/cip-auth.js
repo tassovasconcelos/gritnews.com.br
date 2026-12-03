@@ -548,14 +548,16 @@ async function mountTeamIdeas(host,actor,scope){
       entries.append(row);
      }
     });
-    if(profile?.role==='superadm'){
+    if(['superadm','diretoria'].includes(profile?.role)){
      const review=el('form','');
      review.innerHTML='<label>Tipo de registro <select name="kind"></select></label><label>Registro interno <textarea name="note" minlength="2" maxlength="4000" required></textarea></label><fieldset hidden><legend>Triagem</legend><label>Prioridade <select name="priority"></select></label><label>Categoria <input name="category" maxlength="100"></label><label>Diretor ou gestor responsável <select name="assignee"><option value="">Sem responsável por enquanto</option></select></label></fieldset><button type="submit" class="btn">Salvar no histórico</button><p role="status"></p>';
      const fields=review.elements;
      const kind=fields.namedItem('kind'),priority=fields.namedItem('priority'),assignee=fields.namedItem('assignee');
      const category=fields.namedItem('category'),fieldset=review.querySelector('fieldset');
      const feedback=review.querySelector('[role=status]');
-     for(const [key,label] of Object.entries(kinds))kind.add(new Option(label,key));
+     for(const [key,label] of Object.entries(kinds)){
+      if(key!=='triagem'||profile?.role==='superadm')kind.add(new Option(label,key));
+     }
      for(const [key,label] of Object.entries(priorities))priority.add(new Option(label,key,key==='normal',key==='normal'));
      kind.addEventListener('change',async()=>{
       const routing=kind.value==='triagem';
@@ -575,7 +577,7 @@ async function mountTeamIdeas(host,actor,scope){
         p_note:fields.namedItem('note').value,p_priority:routing?priority.value:null,
         p_category:routing?category.value:null,p_assignee:routing?assignee.value||null:null});
        if(result.error)throw result.error;
-       status.textContent='Registro interno salvo.';
+       status.textContent='Contribuição registrada no histórico interno. Use a devolutiva para responder ao autor.';
        await draw();
       }catch{feedback.textContent='Não foi possível registrar. Confira os dados.';}
       finally{submit.disabled=false;}
@@ -600,6 +602,19 @@ async function mountTeamIdeas(host,actor,scope){
      });
     }
     entry.append(reply,score,controls);
+   }
+   if(canReview){
+    const brief=el('details',''),copy=el('p','');
+    brief.append(el('summary','Resumo de áudio do Doquita'),copy);
+    brief.addEventListener('toggle',async()=>{
+     if(!brief.open)return;
+     copy.textContent='Consultando…';
+     const result=await supabase.rpc('cip_idea_audio_brief',{p_id:item.id});
+     if(!active()||!brief.open)return;
+     copy.textContent=result.error?'Resumo indisponível neste momento.':
+      result.data?.[0]?.summary||'Ainda não há resumo de áudio disponível para esta ideia.';
+    });
+    entry.append(brief);
    }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
    const attachment=el('button','Consultar anexo');attachment.type='button';entry.append(attachment);
