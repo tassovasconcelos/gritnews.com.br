@@ -428,8 +428,12 @@ await verify();
 
 
 async function mountTeamIdeas(host,actor,scope){
+ if(!document.querySelector('[data-cip-ideas-style]')){
+  const style=document.createElement('link');style.rel='stylesheet';style.href='./ideas-dashboard.css';style.dataset.cipIdeasStyle='';document.head.append(style);
+ }
+ const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
- root.innerHTML='<h1>Central de Ideias e Reconhecimento</h1><p>Compartilhe o que pode melhorar nosso trabalho. Gestores revisam as contribuições e registram o impacto.</p><p><a href="./ideias.html">Abrir o app da Central de Ideias</a> para gravar áudio ou enviar anexos.</p><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form><fieldset><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="IdeiaProh-000-DDMMAAAA"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label></fieldset><p role="status"></p><div data-ideas></div>';
+ root.innerHTML='<header class="ideas-header"><div><h1>Central de Ideias</h1><p>'+(canReview?'Consulte protocolos e responda aos autores.':'Envie e acompanhe suas ideias.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app de ideias</a></header><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="Protocolo"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
@@ -441,11 +445,11 @@ async function mountTeamIdeas(host,actor,scope){
  for(const option of company.options)filterCompany.add(new Option(option.text,option.value));
  stage.add(new Option('Todos os status',''));
  for(const [id,label] of Object.entries(labels))stage.add(new Option(label,id));
- const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
  const protocol=new URLSearchParams(location.search).get('ideia');
  const protocolFilter=root.querySelector('[data-protocol]');
  if(/^IdeiaProh-[0-9]{3}-[0-9]{8}$/.test(protocol||''))protocolFilter.value=protocol;
- let loading=0,page=0;
+ let loading=0,page=0,authorFilter=null;
+ const authorChip=root.querySelector('[data-ideas-author-filter]');
  const relevance={baixa:'Baixa',media:'Média',alta:'Alta'};
  const dateText=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
 
@@ -456,6 +460,7 @@ async function mountTeamIdeas(host,actor,scope){
   let query=supabase.from('cip_team_ideas').select('*',{count:'exact'}).in('company',scope);
   if(protocolFilter.value.trim())query=query.ilike('protocol',protocolFilter.value.trim());
   if(filterCompany.value)query=query.eq('company',filterCompany.value);
+  if(authorFilter)query=query.eq('author',authorFilter.id);
   if(stage.value)query=query.eq('stage',stage.value);
   if(month.value){
    const [year,number]=month.value.split('-').map(Number);
@@ -464,7 +469,7 @@ async function mountTeamIdeas(host,actor,scope){
   }
   const [result,stats]=await Promise.all([
    query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1),
-   supabase.rpc('cip_idea_dashboard',{p_company:filterCompany.value||null,p_month:month.value?month.value+'-01':null,p_stage:stage.value||null,p_protocol:protocolFilter.value.trim()||null})
+   authorFilter?Promise.resolve({data:null}):supabase.rpc('cip_idea_dashboard',{p_company:filterCompany.value||null,p_month:month.value?month.value+'-01':null,p_stage:stage.value||null,p_protocol:protocolFilter.value.trim()||null})
   ]);
   if(!active()||tick!==loading)return;
   list.replaceChildren();
@@ -474,7 +479,7 @@ async function mountTeamIdeas(host,actor,scope){
   const authors=ids.length?await supabase.rpc('cip_idea_author_labels',{p_ids:ids}):{data:[]};
   if(!active()||tick!==loading)return;
   const authorById=new Map((authors.data||[]).map(row=>[row.idea_id,row.author_label]));
-  list.append(el('h2','Indicadores das contribuições'));
+  if(!authorFilter)list.append(el('h2','Indicadores das contribuições'));
   if(stats.data){
    const dashboard=stats.data;
    const number=new Intl.NumberFormat('pt-BR');
@@ -501,21 +506,37 @@ async function mountTeamIdeas(host,actor,scope){
    }
    monthly.append(months);list.append(monthly);
    if(month.value)monthly.append(el('small','O gráfico mantém a série dos últimos 12 meses.'));
-  }else{
+  }else if(!authorFilter){
    list.append(el('p','Indicadores temporariamente indisponíveis.'));
   }
   list.append(el('h2','Contribuições · '+(result.count??0)));
   if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
   for(const item of rows){
    const entry=el('article','');entry.className='card';
-   entry.append(el('h3',item.title),el('p',item.category+' · '+labels[item.stage]),el('p',item.description),el('small',item.protocol||''));
+   const heading=el('div',''),badge=el('span',labels[item.stage]||'Sem etapa');
+   heading.className='ideas-card-heading';badge.className='ideas-stage';badge.dataset.stage=item.stage;
+   const identity=el('div',''),protocol=el('small',item.protocol||'Sem protocolo');
+   protocol.className='ideas-protocol';identity.append(protocol,el('h3',item.title));
+   heading.append(identity,badge);entry.append(heading);
+   const description=el('p',item.description);description.className='ideas-description';
    const author=el('p','');author.className='ideas-author';
    const name=authorById.get(item.id)||'Identificação indisponível';
    author.append(el('span','Enviada por'),el('strong',name));
    if(item.author===actor)author.append(el('small','Você'));
-   entry.prepend(author);
+   if(canReview&&!authorFilter){
+    const byAuthor=el('button','Ver ideias deste autor');byAuthor.type='button';byAuthor.className='ideas-author-link';
+    byAuthor.addEventListener('click',()=>{
+     authorFilter={id:item.author,name};page=0;protocolFilter.value='';
+     const clear=el('button','Remover filtro de autor');clear.type='button';clear.className='btn secondary';
+     clear.addEventListener('click',()=>{authorFilter=null;authorChip.hidden=true;page=0;void draw();});
+     authorChip.replaceChildren(el('strong','Autor: '+authorFilter.name),clear);
+     authorChip.hidden=false;clear.focus();void draw();
+    });
+    author.append(byAuthor);
+   }
+   entry.append(author,description);
    const operation=Array.from(filterCompany.options).find(option=>option.value===item.company)?.text||item.company;
-   entry.append(el('p',operation+' · '+dateText(item.created_at)));
+   entry.append(el('p',item.category+' · '+operation+' · '+dateText(item.created_at)));
    entry.append(el('p','Relevância: '+(relevance[item.relevance]||'A avaliar')));
    const timeline=el('details',''), events=el('ol','');
    timeline.append(el('summary','Histórico e devolutivas'),events);entry.append(timeline);
@@ -599,10 +620,12 @@ async function mountTeamIdeas(host,actor,scope){
       if(!result.error)void draw();
      });
     }
-    entry.append(reply,score,controls);
+    const response=el('details','');response.className='ideas-response';
+    response.append(el('summary','Devolutiva e relevância'),reply,score,controls);
+    entry.append(response);
    }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
-   const attachment=el('button','Consultar anexo');attachment.type='button';entry.append(attachment);
+   const attachment=el('button','Consultar anexo');attachment.type='button';attachment.className='btn secondary';entry.append(attachment);
    attachment.addEventListener('click',async()=>{
     attachment.disabled=true;
     try{
@@ -621,7 +644,7 @@ async function mountTeamIdeas(host,actor,scope){
    if(item.author!==actor&&next[item.stage]&&['gestor','diretoria','superadm'].includes(profile?.role)){
     const review=el('form',''),target=next[item.stage],impact=document.createElement('input'),button=el('button',({em_analise:'Iniciar análise',validada:'Aprovar ideia',implantada:'Registrar implantação'})[target]);
     if(target!=='em_analise'){impact.required=true;impact.minLength=10;impact.maxLength=500;impact.setAttribute('aria-label','Impacto ou evidência da decisão');impact.placeholder='Impacto ou evidência da decisão';review.append(impact);}
-    review.append(button);entry.append(review);
+    button.className='btn';review.className='ideas-stage-form';review.append(button);entry.append(review);
     review.addEventListener('submit',async event=>{
      event.preventDefault();button.disabled=true;
      const result=await supabase.rpc('cip_idea_review',{p_id:item.id,p_stage:target,p_impact:impact.value});
@@ -632,11 +655,17 @@ async function mountTeamIdeas(host,actor,scope){
    }
    list.append(entry);
   }
+  const pagination=el('nav','');pagination.className='ideas-pages';pagination.setAttribute('aria-label','Paginação');
   for(const [offset,label] of [[-1,'Página anterior'],[1,'Próxima página']]){
    const button=el('button',label);button.type='button';button.disabled=offset<0?page===0:(page+1)*pageSize>=(result.count||0);
-   button.addEventListener('click',()=>{page+=offset;void draw();});list.append(button);
+   button.className='btn secondary';button.addEventListener('click',()=>{page+=offset;void draw();});pagination.append(button);
   }
+  if((result.count??0)>pageSize)list.append(pagination);
  }
+ root.querySelector('[data-ideas-clear]').addEventListener('click',()=>{
+  for(const filter of [filterCompany,month,stage,protocolFilter])filter.value='';
+  authorFilter=null;authorChip.hidden=true;page=0;void draw();
+ });
  for(const filter of [filterCompany,month,stage,protocolFilter])filter.addEventListener('change',()=>{page=0;void draw();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();
