@@ -26,7 +26,7 @@ test('switching from a closing table to another open account returns to product 
  globalThis.__mobileSource={data:{orders,products:[{id:'p1',name:'Carne',price:11,category:'Espetos'}],customers:[]},loading:false,error:'',updatedAt:'',refresh:async()=>null};globalThis.__ordersState=[];
  function mobile(){globalThis.__ordersCursor=0;return mobileMod.exports.default({client:{},tenantId:'tenant',context:{role:'attendant',businessName:'Teste'}})}
  mobile();globalThis.__ordersState[0]='order';globalThis.__ordersState[1]='mesa-1';globalThis.__ordersState[3]=true;
- const a=mobile();nodes(a.props.nav).find(n=>n.type==='button'&&text(n)==='Comandas').props.onClick();
+ const a=mobile();nodes(a.props.nav).find(n=>n.type==='button'&&text(n)==='Salão').props.onClick();
  const list=mobile();const board=nodes(list).find(n=>Array.isArray(n.props?.orders)&&typeof n.props?.onSelect==='function');assert.ok(board);assert.ok(board.props.orders.some(o=>o.id==='mesa-2'));board.props.onSelect('mesa-2');
  const next=mobile();assert.equal(text(next).includes('Confirmar recebimento e fechar'),false,'The closing form from table 1 must not remain active on table 2');assert.ok(nodes(next).some(n=>n.type==='input'&&n.props['aria-label']==='Buscar produto'));
 });
