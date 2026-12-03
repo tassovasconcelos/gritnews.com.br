@@ -603,6 +603,19 @@ async function mountTeamIdeas(host,actor,scope){
     }
     entry.append(reply,score,controls);
    }
+   if(canReview){
+    const brief=el('details',''),copy=el('p','');
+    brief.append(el('summary','Resumo de áudio do Doquita'),copy);
+    brief.addEventListener('toggle',async()=>{
+     if(!brief.open)return;
+     copy.textContent='Consultando…';
+     const result=await supabase.rpc('cip_idea_audio_brief',{p_id:item.id});
+     if(!active()||!brief.open)return;
+     copy.textContent=result.error?'Resumo indisponível neste momento.':
+      result.data?.[0]?.summary||'Ainda não há resumo de áudio disponível para esta ideia.';
+    });
+    entry.append(brief);
+   }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
    const attachment=el('button','Consultar anexo');attachment.type='button';entry.append(attachment);
    attachment.addEventListener('click',async()=>{
