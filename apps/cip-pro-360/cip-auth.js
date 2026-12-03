@@ -428,6 +428,9 @@ await verify();
 
 
 async function mountTeamIdeas(host,actor,scope){
+ if(!document.querySelector('[data-cip-ideas-style]')){
+  const style=document.createElement('link');style.rel='stylesheet';style.href='./ideas-dashboard.css';style.dataset.cipIdeasStyle='';document.head.append(style);
+ }
  const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
  root.innerHTML='<header class="ideas-header"><div><h1>Central de Ideias</h1><p>'+(canReview?'Acompanhe os protocolos, consulte as contribuições de cada autor e registre suas devolutivas.':'Envie sua ideia e acompanhe as respostas da equipe.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app de ideias</a></header><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="IdeiaProh-000-DDMMAAAA"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
