@@ -44,8 +44,18 @@ input:focus,textarea:focus,select:focus{outline:2px solid #a50822;outline-offset
 #receipt .receipt-body{margin:8px 0 12px;color:#2e4d3b;line-height:1.5}
 #history{padding:0 14px 8px;background:#fcf8f8;border:1px solid #eddee2;border-radius:12px}
 @media (max-width:420px){.actions{gap:5px}.actions button,.attach{font-size:.82rem}}
+
+main{max-width:850px}
+.idea-intro{display:grid;gap:6px;margin-bottom:16px}
+.idea-intro .intro{margin:0;max-width:58ch;line-height:1.55}
+#idea .actions{padding:10px;background:#f8f1f2;border:1px solid #efdee2;border-radius:13px}
+#text-entry{background:#fcfaf9;border:1px solid #eee0e2;border-radius:13px;padding:12px;font-weight:700}
+#text-entry textarea{background:#fff;font-weight:400}
+#history summary{color:#6f1728}
+#idea #operation{max-width:440px}
+@media (min-width:650px){#idea .actions{gap:12px}#idea .actions>*{padding-inline:12px}}
 </style></head><body><main><header><img src="./logo-grupo-prohospital.jpg" alt="Grupo Prohospital"><strong>CIP 360</strong></header><section>
-<h1>Central de Ideias</h1><p class="intro">O que podemos melhorar no nosso dia a dia? Envie do seu jeito e acompanhe a resposta pelo protocolo.</p>
+<div class="idea-intro"><h1>Central de Ideias</h1><p class="intro">O que podemos melhorar no nosso dia a dia? Envie do seu jeito e acompanhe a resposta pelo protocolo.</p></div>
 <button id="install" type="button" aria-controls="install-help" aria-expanded="false">Instalar app</button>
 <div id="install-help" hidden>
 <p><strong>iPhone (Safari)</strong><br>Toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
@@ -68,8 +78,8 @@ input:focus,textarea:focus,select:focus{outline:2px solid #a50822;outline-offset
 <audio id="voice-preview" controls hidden></audio>
 <button id="voice-clear" class="secondary" type="button" hidden>Descartar gravação</button>
 <div id="attachment" hidden><small id="file-name"></small><button id="file-clear" class="secondary" type="button">Remover anexo</button></div>
-<label id="text-entry">Sua ideia<textarea name="description" rows="3" maxlength="2500" placeholder="O que pode melhorar e como?"></textarea></label>
-<details id="extra"><summary>Adicionar título ou categoria</summary>
+<label id="text-entry">Sua ideia<textarea name="description" rows="3" maxlength="2500" placeholder="Conte o que acontece hoje e o que você sugere mudar."></textarea></label>
+<details id="extra"><summary>Título, categoria e ajuda para escrever</summary>
 <label>Título (opcional)<input name="title" maxlength="120"></label>
 <label>Categoria<select name="category"><option value="ideia">Ideia</option><option value="dica">Sugestão ou dica</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label>
 <p id="guide-copy"></p><button class="secondary" id="apply-template" type="button">Usar roteiro</button><small id="idea-count"></small>
