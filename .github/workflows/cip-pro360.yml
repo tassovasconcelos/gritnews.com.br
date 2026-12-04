@@ -25,6 +25,18 @@ concurrency:
   group: cip-pro360-deploy
   cancel-in-progress: false
 jobs:
+  ideas-auth-integration:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/cip-gestao-acesso-ideias'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise registration, first access and profile editing on local Supabase
+        run: bash apps/cip-pro-360/qa/ideas-auth/run.sh
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
