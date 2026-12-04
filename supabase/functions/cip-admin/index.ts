@@ -1,9 +1,11 @@
+import {completeInitialPassword} from './initial-password.mjs';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 import {validAccess,validEmail} from './access-model.mjs';
 const origin='https://cip.gritnews.com.br',url=Deno.env.get('SUPABASE_URL')!;
 const db=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
+const temporaryPassword=()=> 'P!'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')+'z9';
 const hash=async(value:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(v=>v.toString(16).padStart(2,'0')).join('');
 const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
 function pilotFields(body:any,editing=false){
@@ -47,25 +49,45 @@ Deno.serve(async(req:Request)=>{
    return r.error?reply(409,{error:'invitation_not_accepted'}):reply(200,{accepted:true,...r.data});
   }
   if(body.action==='complete_direct_password'){
-   const password=body.password;
-   if(typeof password!=='string'||password.length<12||new TextEncoder().encode(password).length>72)return reply(400,{error:'invalid_password'});
-   const pending=await client.rpc('cip_needs_initial_password');
-   if(pending.error||pending.data!==true)return reply(403,{error:'activation_not_pending'});
-   const updated=await client.auth.updateUser({password});
-   if(updated.error)return reply(400,{error:'password_not_changed'});
-   const revoked=await db.auth.admin.signOut(authorization.replace(/^Bearer /i,''),'global');
-   if(revoked.error)return reply(503,{error:'sessions_not_revoked'});
-   const complete=await db.rpc('cip_complete_direct',{p_user:auth.user.id});
-   return complete.error?reply(409,{error:'activation_not_completed'}):reply(200,{activated:true});
+   return await completeInitialPassword({body,client,db,authorization,url,anonKey:Deno.env.get('SUPABASE_ANON_KEY')!,userId:auth.user.id,reply,fetch});
   }
   const profile=await db.from('cip_profiles').select('role,active').eq('user_id',auth.user.id).single();
   if(profile.error||!profile.data?.active||profile.data.role!=='superadm')return reply(403,{error:'superadmin_required'});
+  if(body.action==='reset_direct_ideas'){
+   if(req.headers.get('origin')!==origin||!uuid(body.user_id)||body.user_id===auth.user.id)return reply(403,{error:'reset_not_allowed'});
+   const [target,activation]=await Promise.all([
+    db.from('cip_profiles').select('role,active,excluded_at,pilot_modules').eq('user_id',body.user_id).maybeSingle(),
+    db.from('cip_direct_activation').select('activated_at').eq('user_id',body.user_id).maybeSingle()
+   ]);
+   if(target.error||activation.error)return reply(503,{error:'reset_unavailable'});
+   if(!target.data||target.data.excluded_at||target.data.role!=='leitura'||!activation.data||
+    target.data.pilot_modules?.length!==1||target.data.pilot_modules[0]!=='ideias'||
+    (activation.data.activated_at&&!target.data.active))return reply(403,{error:'reset_not_allowed'});
+   const identity=await db.auth.admin.getUserById(body.user_id);
+   const email=identity.data?.user?.email;
+   if(identity.error||!email)return reply(409,{error:'reset_not_available'});
+   const recent=await db.from('cip_access_events').select('id',{count:'exact',head:true})
+    .eq('actor_id',auth.user.id).eq('action','ideas_password_recovery').gte('created_at',new Date(Date.now()-3600000).toISOString());
+   if(recent.error||Number(recent.count)>=20)return reply(429,{error:'reset_rate_limit'});
+   const audit=await db.from('cip_access_events').insert({actor_id:auth.user.id,target_id:body.user_id,action:'ideas_password_recovery'});
+   if(audit.error)return reply(503,{error:'reset_unavailable'});
+   if(!activation.data.activated_at){
+    const password=temporaryPassword();
+    const updated=await db.auth.admin.updateUserById(body.user_id,{password});
+    if(updated.error)return reply(503,{error:'reset_unavailable'});
+    return reply(200,{email,temporary_password:password,access_url:origin+'/ideias.html'});
+   }
+   const link=await db.auth.admin.generateLink({type:'recovery',email});
+   const token=link.data?.properties?.hashed_token;
+   if(link.error||!token)return reply(503,{error:'reset_unavailable'});
+   return reply(200,{email,recovery_url:origin+'/recuperar.html#'+new URLSearchParams({type:'recovery',token_hash:token})});
+  }
   if(body.action==='create_direct_ideas'){
    const email=String(body.email??'').trim().toLowerCase();
    const first=String(body.first_name??'').trim(),last=String(body.last_name??'').trim();
    if(!validEmail(email)||!first||!last||first.length>120||last.length>120
     ||!validAccess({role:'leitura',companies:body.companies}))return reply(400,{error:'invalid_direct_profile'});
-   const password='P!'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')+'z9';
+   const password=temporaryPassword();
    const created=await db.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name:first+' '+last}});
    if(created.error||!created.data.user)return reply(409,{error:created.error?.code??'account_not_created'});
    const provision=await db.rpc('cip_admin_create_direct',{p_actor:auth.user.id,p_target:created.data.user.id,p_email:email,

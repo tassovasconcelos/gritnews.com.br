@@ -25,6 +25,18 @@ concurrency:
   group: cip-pro360-deploy
   cancel-in-progress: false
 jobs:
+  ideas-auth-integration:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/cip-gestao-acesso-ideias'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise registration, first access and profile editing on local Supabase
+        run: bash apps/cip-pro-360/qa/ideas-auth/run.sh
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -66,7 +78,7 @@ jobs:
           node --check apps/cip-pro-360/agent-operations-ui.mjs
           python3 -m unittest discover -s apps/cip-pro-360/auditoria/hermes -p 'test_*.py'
           node --test apps/cip-pro-360/academy.test.mjs
-          node --test apps/cip-pro-360/admin.test.mjs
+          node --test apps/cip-pro-360/admin.test.mjs apps/cip-pro-360/ops/initial-password.test.mjs
           node --test apps/cip-pro-360/erp-engine.test.mjs
           node --check apps/cip-pro-360/erp-ui.mjs
           node --test apps/cip-pro-360/stock-reference.test.mjs
