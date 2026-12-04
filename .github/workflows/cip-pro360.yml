@@ -66,7 +66,7 @@ jobs:
           node --check apps/cip-pro-360/agent-operations-ui.mjs
           python3 -m unittest discover -s apps/cip-pro-360/auditoria/hermes -p 'test_*.py'
           node --test apps/cip-pro-360/academy.test.mjs
-          node --test apps/cip-pro-360/admin.test.mjs
+          node --test apps/cip-pro-360/admin.test.mjs apps/cip-pro-360/ops/initial-password.test.mjs
           node --test apps/cip-pro-360/erp-engine.test.mjs
           node --check apps/cip-pro-360/erp-ui.mjs
           node --test apps/cip-pro-360/stock-reference.test.mjs

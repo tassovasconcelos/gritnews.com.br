@@ -1,3 +1,4 @@
+import {completeInitialPassword} from './initial-password.mjs';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 import {validAccess,validEmail} from './access-model.mjs';
 const origin='https://cip.gritnews.com.br',url=Deno.env.get('SUPABASE_URL')!;
@@ -48,16 +49,7 @@ Deno.serve(async(req:Request)=>{
    return r.error?reply(409,{error:'invitation_not_accepted'}):reply(200,{accepted:true,...r.data});
   }
   if(body.action==='complete_direct_password'){
-   const password=body.password;
-   if(typeof password!=='string'||password.length<12||new TextEncoder().encode(password).length>72)return reply(400,{error:'invalid_password'});
-   const pending=await client.rpc('cip_needs_initial_password');
-   if(pending.error||pending.data!==true)return reply(403,{error:'activation_not_pending'});
-   const updated=await client.auth.updateUser({password});
-   if(updated.error)return reply(400,{error:'password_not_changed'});
-   const revoked=await db.auth.admin.signOut(authorization.replace(/^Bearer /i,''),'global');
-   if(revoked.error)return reply(503,{error:'sessions_not_revoked'});
-   const complete=await db.rpc('cip_complete_direct',{p_user:auth.user.id});
-   return complete.error?reply(409,{error:'activation_not_completed'}):reply(200,{activated:true});
+   return await completeInitialPassword({body,client,db,authorization,url,anonKey:Deno.env.get('SUPABASE_ANON_KEY')!,userId:auth.user.id,reply,fetch});
   }
   const profile=await db.from('cip_profiles').select('role,active').eq('user_id',auth.user.id).single();
   if(profile.error||!profile.data?.active||profile.data.role!=='superadm')return reply(403,{error:'superadmin_required'});
