@@ -1,8 +1,8 @@
 import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const owner=id(1),waiter=id(2),cashier=id(3),stranger=id(4),tenant=id(10),other=id(11),product=id(20),foreign=id(21),order=id(30);
-async function fixture({mobile=false,review=false,service=false,partials=false,extras=false,management=false,archive=false,friends=false,cash=false}={}){
- friends=friends||cash;archive=archive||friends;management=management||archive;extras=extras||management;partials=partials||extras;service=service||partials;review=review||service;mobile=mobile||review;
+async function fixture({mobile=false,review=false,service=false,partials=false,extras=false,management=false,archive=false,friends=false,cash=false,cashReport=false,cashEdit=false}={}){
+ cashReport=cashReport||cashEdit;cash=cash||cashReport;friends=friends||cash;archive=archive||friends;management=management||archive;extras=extras||management;partials=partials||extras;service=service||partials;review=review||service;mobile=mobile||review;
  const db=new PGlite();
  const schema=await readFile(new URL('../../supabase/schema.sql',import.meta.url),'utf8');
  await db.exec(`create role anon;create role authenticated;create schema auth;create schema private;
@@ -47,6 +47,8 @@ create table order_activity_logs(id uuid default gen_random_uuid(),tenant_id uui
  if(archive)await db.exec(await readFile(new URL('../../supabase/account-archive.sql',import.meta.url),'utf8'));
  if(friends)await db.exec(await readFile(new URL('../../supabase/friends-catalog-corrections.sql',import.meta.url),'utf8'));
  if(cash){await db.exec('alter table customer_credit_entries add column id uuid default gen_random_uuid();alter table customer_credit_entries add column created_at timestamptz default now();');await db.exec(await readFile(new URL('../../supabase/daily-cash.sql',import.meta.url),'utf8'));}
+ if(cashReport)await db.exec(await readFile(new URL('../../supabase/cash-closing-report.sql',import.meta.url),'utf8'));
+ if(cashEdit)await db.exec(await readFile(new URL('../../supabase/cash-management-edit.sql',import.meta.url),'utf8'));
  await as(db,waiter);return db;
 }
 async function as(db,u){await db.exec(`reset role;select set_config('request.jwt.claim.sub','${u}',false);set role authenticated`)}
