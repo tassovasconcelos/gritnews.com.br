@@ -1,0 +1,21 @@
+# Produção artesanal, compras e desempenho
+
+A compra registra fornecedor, quantidade, unidade, custo total, lote e validade. O custo unitário é normalizado para kg/l/un; g e ml são convertidos. O painel apresenta média ponderada do saldo válido, última compra, variação contra a compra anterior e médias históricas por fornecedor. Uma entrada não constitui pagamento ao fornecedor.
+
+Fichas versionadas têm rendimento padrão, ingredientes ou componentes de kits, mão de obra, rateio e margem desejada. Produzir informa quantidade de receitas consumidas e rendimento real separadamente. A baixa FEFO consome lotes válidos/desbloqueados; custo real segue os lotes consumidos. Faltas revertem a operação inteira. Kits não podem formar ciclos. Estoque anterior precisa de lote inicial contado e custo/validade reais; não há preenchimento automático.
+
+O preço sugerido usa custo/(1-margem bruta). A gestão decide se altera o preço. O painel de metas compara produção e vendas por produto/período, rendimento real/padrão e redução de custos unitários contra referências informadas. Direto: ingredientes/componentes e mão de obra. Indireto: rateio da receita e custo adicional do lote. Valores não cadastrados não entram nos indicadores.
+
+Reposição considera estoque mínimo, consumo de produção dos últimos 30 dias, prazo do fornecedor, intervalo de revisão e data programada. Planejamento por horizonte de 1–90 dias considera histórico de vendas e metas ativas proporcionais ao período, desconta saldo válido e expande componentes dos kits. Estimativas nunca compram nem produzem automaticamente.
+
+Métodos de qualidade são versionados, com procedimento, critérios de conferência e limites numéricos definidos pelo responsável. Validação interna exige evidência e responsável. Inspeções preservam método, versão, medições, resultado, evidência e autor. Não conformidade bloqueia saldo do produto e lotes descendentes de kits; liberar exige ação gerencial justificada. Exportação CSV contém as últimas 100 inspeções do período. Esses registros não concedem certificação ou selo e não substituem critérios de uma certificadora.
+
+Loja/PDV usa quantidades por peso ou unidade, tabela de revenda aprovada, fiado autorizado com limite no servidor, cadastro e histórico de clientes. Entrega é serviço adicional configurado, impresso na conta e sem movimentar estoque. Loja não cobra taxa de atendimento do bar; o bar preserva sua configuração. A mesma venda alimenta recebimentos, caixa, documento e rastreabilidade. Cupom usa configurações existentes e compartilhamento WhatsApp exige ação do operador. Cancelar entrega não estorna pagamento. Vendas continuam aguardando conferência da gestão.
+
+Acesso: web → Produção artesanal ou Loja/PDV; gestor mobile → Mais → Produção, custos e metas / Loja. Caixa pode operar PDV, sem acessar fichas/custos. Garçom não acessa esses módulos. Telas são carregadas sob demanda.
+
+Validação 05/12/2026: regressão local 104 testes aprovada; testes específicos SQL/UI e navegação aprovados. Migrações `me_artisan_production_costs_targets_quality_pos` e `me_artisan_trace_product_units` aplicadas. Prova hospedada transacional passou com usuários existentes em empresa temporária: conversão/custos/tendência, FEFO/rendimento, metas/reposição, venda revenda com entrega, cupom/caixa, privacidade de custos, rastreabilidade de lote a cliente, kits e bloqueio em cascata. Todo dado de teste revertido; zero empresas temporárias remanescentes. RLS privada habilitada e execução anônima negada.
+
+Pendências operacionais: cadastrar dados reais de fornecedores/custos/lotes e critérios técnicos; receita de referência ainda não liberada por informações incompletas. Conferir impressão no equipamento e uso no aparelho real. Nenhum selo é emitido automaticamente. Catálogo público sem autenticação e disparos automáticos de lembretes não fazem parte desta entrega; alertas são exibidos no sistema.
+
+Treinamento: (1) cadastrar insumos e estoque mínimo; (2) registrar compra com lote/custo/validade; (3) cadastrar produto e ficha com unidades/rendimento; (4) confirmar produção e saída real; (5) inspecionar lote e tratar desvios; (6) vender no PDV, selecionar cliente/tabela/entrega e emitir conta; (7) conferir vendas e caixa, revisar metas e reposição.

@@ -1,4 +1,5 @@
 export type Product = {
+  traceable?:boolean;measureUnit?:string;physicalStockQty?:number;
   catalogCategory?:string;categoryAvailable?:boolean;friendPrice?:number|null;basePrice?:number;catalogActive?:boolean;itemKind?:string;happyHour?:boolean;happyHourPrice?:number|null;
   id: string;
   name: string;
