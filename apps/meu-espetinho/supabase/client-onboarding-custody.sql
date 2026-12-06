@@ -1,0 +1,4 @@
+create table private.me_client_onboarding(id uuid primary key default gen_random_uuid(),name text not null,slug text not null unique,owner_email text,tenant_id uuid unique references public.tenants(id),status text not null default 'awaiting_owner' check(status in ('awaiting_owner','ready','provisioned')),configuration jsonb not null,import_custody jsonb not null default '[]'::jsonb,created_by uuid not null references auth.users(id),created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+alter table private.me_client_onboarding enable row level security;
+revoke all on private.me_client_onboarding from public,anon,authenticated;
+-- Administrative custody only. A real tenant requires a real owner. No placeholder auth users or other tenant owners are assigned.
