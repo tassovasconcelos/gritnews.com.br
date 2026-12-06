@@ -72,24 +72,25 @@ async function profileMapFor(ids: string[]) {
 export async function hydrateCloudState(tenantId: string,{seed=true}:{seed?:boolean}={}): Promise<AppState | null> {
   if (!supabase) return null;
   if(seed)await ensureSeedProducts(tenantId);
-  const [tenantRes, categoriesRes, productsRes, ordersRes, itemsRes, customersRes, adjustmentsRes] = await Promise.all([
+  const [tenantRes, categoriesRes, productsRes, ordersRes, itemsRes, customersRes, adjustmentsRes, availabilityRes] = await Promise.all([
     supabase.from('tenants').select('name,address,phone,logo_url,happy_hour_enabled').eq('id', tenantId).single(),
     supabase.from('categories').select('id,name,active,happy_hour_menu').eq('tenant_id', tenantId),
-    supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty,item_kind,happy_hour,happy_hour_price,friend_price').eq('tenant_id', tenantId).order('created_at'),
+    supabase.from('products').select('id,category_id,name,description,price,cost,image_url,active,stock_qty,item_kind,happy_hour,happy_hour_price,friend_price,traceable,measure_unit').eq('delivery_service',false).eq('tenant_id', tenantId).order('created_at'),
     supabase.from('orders').select('id,label,status,opened_at,closed_at,customer_id,assigned_to,opened_by,closed_by,close_requested_at,total,discount,service_fee,service_percent,service_waived_by,cover_waived_by,price_table,pricing_started_at').eq('tenant_id', tenantId).in('status',['open','closed']).order('opened_at', { ascending: false }),
     supabase.from('order_items').select('order_id,product_id,product_name,unit_price,quantity,created_at,item_kind,item_revision,note').eq('tenant_id', tenantId),
     supabase.from('customers').select('id,name,phone').eq('tenant_id', tenantId),
     supabase.rpc('me_extra',{a:'adjustments_map',s:tenantId}),
+    supabase.rpc('me_artisan',{a:'availability',s:tenantId}),
   ]);
-  if (tenantRes.error || productsRes.error || ordersRes.error || itemsRes.error || adjustmentsRes.error) return null;
+  if (tenantRes.error || productsRes.error || ordersRes.error || itemsRes.error || adjustmentsRes.error || availabilityRes.error) return null;
   const categoryMap = new Map((categoriesRes.data || []).map((c: any) => [c.id, c.name]));
   const categoryData=new Map((categoriesRes.data||[]).map((c:any)=>[c.id,c]));const happyCategory=(categoriesRes.data||[]).find((c:any)=>c.happy_hour_menu);
   const customerMap = new Map((customersRes.data || []).map((c: any) => [c.id, c]));
   const userIds=(ordersRes.data||[]).flatMap((o:any)=>[o.assigned_to,o.opened_by,o.closed_by]).filter(Boolean) as string[];
   const names=await profileMapFor(userIds);
   const products: Product[] = (productsRes.data || []).map((p: any) => ({
-    id:p.id,name:p.name,friendPrice:p.friend_price==null?null:Number(p.friend_price),basePrice:Number(p.price),price:Number(p.happy_hour?p.happy_hour_price??p.price:p.price),itemKind:p.item_kind,happyHour:p.happy_hour,happyHourPrice:p.happy_hour_price==null?null:Number(p.happy_hour_price),category:p.happy_hour?'Happy Hour':categoryMap.get(p.category_id)||'Outros',catalogCategory:categoryMap.get(p.category_id)||'Outros',categoryAvailable:p.happy_hour?(happyCategory as any)?.active!==false:(categoryData.get(p.category_id) as any)?.active!==false&&!(categoryData.get(p.category_id) as any)?.happy_hour_menu,active:Boolean(p.active)&&(p.happy_hour?!!(tenantRes.data as any)?.happy_hour_enabled&&(happyCategory as any)?.active!==false:(categoryData.get(p.category_id) as any)?.active!==false&&!(categoryData.get(p.category_id) as any)?.happy_hour_menu),catalogActive:Boolean(p.active),
-    stockQty:Number(p.stock_qty||0),cost:p.cost==null?undefined:Number(p.cost),description:p.description||undefined,imageUrl:p.image_url||undefined,
+    id:p.id,name:p.name,friendPrice:p.friend_price==null?null:Number(p.friend_price),basePrice:Number(p.price),price:Number(p.happy_hour?p.happy_hour_price??p.price:p.price),itemKind:p.item_kind,happyHour:p.happy_hour,happyHourPrice:p.happy_hour_price==null?null:Number(p.happy_hour_price),category:p.happy_hour?'Happy Hour':categoryMap.get(p.category_id)||'Outros',catalogCategory:categoryMap.get(p.category_id)||'Outros',categoryAvailable:p.happy_hour?(happyCategory as any)?.active!==false:(categoryData.get(p.category_id) as any)?.active!==false&&!(categoryData.get(p.category_id) as any)?.happy_hour_menu,physicalStockQty:Number(p.stock_qty||0),traceable:p.traceable,measureUnit:p.measure_unit,active:Boolean(p.active)&&(!p.traceable||Number((availabilityRes.data as any)?.rows?.find((r:any)=>r.id===p.id)?.available||0)>0)&&(p.happy_hour?!!(tenantRes.data as any)?.happy_hour_enabled&&(happyCategory as any)?.active!==false:(categoryData.get(p.category_id) as any)?.active!==false&&!(categoryData.get(p.category_id) as any)?.happy_hour_menu),catalogActive:Boolean(p.active),
+    stockQty:Number(p.traceable?(availabilityRes.data as any)?.rows?.find((r:any)=>r.id===p.id)?.available||0:p.stock_qty||0),cost:p.cost==null?undefined:Number(p.cost),description:p.description||undefined,imageUrl:p.image_url||undefined,
   }));
   const items = itemsRes.data || [];
   const orders: Order[] = (ordersRes.data || []).map((o: any) => {
@@ -144,7 +145,7 @@ export async function cloudAddProduct(tenantId:string,product:Omit<Product,'id'>
  if(!supabase)return null;const categoryId=await ensureCategory(tenantId,product.category);const{data,error}=await supabase.from('products').insert({tenant_id:tenantId,category_id:categoryId,name:product.name,description:product.description||null,price:product.price,cost:product.cost??null,image_url:product.imageUrl||null,active:product.active,stock_qty:product.stockQty||0}).select('id,name,description,price,cost,image_url,active,stock_qty').single();if(error||!data)return null;return{id:data.id,name:data.name,price:Number(data.price),category:product.category,active:Boolean(data.active),stockQty:Number(data.stock_qty||0),cost:data.cost==null?undefined:Number(data.cost),description:data.description||undefined,imageUrl:data.image_url||undefined};
 }
 export async function cloudUpdateProduct(tenantId:string,product:Product):Promise<boolean>{
- if(!supabase)return false;const categoryId=await ensureCategory(tenantId,product.category);const{error}=await supabase.from('products').update({category_id:categoryId,name:product.name.trim(),description:product.description||null,price:product.price,cost:product.cost??null,image_url:product.imageUrl||null,active:product.active,stock_qty:product.stockQty||0}).eq('tenant_id',tenantId).eq('id',product.id);return !error;
+ if(!supabase)return false;const categoryId=await ensureCategory(tenantId,product.category);const{error}=await supabase.from('products').update({category_id:categoryId,name:product.name.trim(),description:product.description||null,price:product.price,cost:product.cost??null,image_url:product.imageUrl||null,active:product.active,...(product.traceable?{}:{stock_qty:product.stockQty||0})}).eq('tenant_id',tenantId).eq('id',product.id);return !error;
 }
 export async function cloudSaveBusiness(tenantId:string,settings:Settings){if(!supabase)return;await supabase.from('tenants').update({name:settings.businessName,address:settings.address||null,phone:settings.whatsapp||null,logo_url:settings.logoUrl||null}).eq('id',tenantId)}
 export async function cloudUploadLogo(tenantId:string,blob:Blob):Promise<string|null>{
