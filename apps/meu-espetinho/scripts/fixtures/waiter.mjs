@@ -49,7 +49,7 @@ create table order_activity_logs(id uuid default gen_random_uuid(),tenant_id uui
  if(cash){await db.exec('alter table customer_credit_entries add column id uuid default gen_random_uuid();alter table customer_credit_entries add column created_at timestamptz default now();');await db.exec(await readFile(new URL('../../supabase/daily-cash.sql',import.meta.url),'utf8'));}
  if(cashReport)await db.exec(await readFile(new URL('../../supabase/cash-closing-report.sql',import.meta.url),'utf8'));
  if(cashEdit)await db.exec(await readFile(new URL('../../supabase/cash-management-edit.sql',import.meta.url),'utf8'));
- if(artisan){await db.exec('alter table customer_credit_accounts add column credit_limit numeric');for(const file of ['artisan-production.sql','artisan-planning.sql','artisan-api.sql','artisan-performance.sql','artisan-pos.sql'])await db.exec(await readFile(new URL('../../supabase/'+file,import.meta.url),'utf8'));}
+ if(artisan){await db.exec('alter table customer_credit_accounts add column credit_limit numeric');for(const file of ['artisan-production.sql','artisan-planning.sql','artisan-api.sql','artisan-performance.sql','artisan-pos.sql','artisan-import-review.sql'])await db.exec(await readFile(new URL('../../supabase/'+file,import.meta.url),'utf8'));}
  await as(db,waiter);return db;
 }
 async function as(db,u){await db.exec(`reset role;select set_config('request.jwt.claim.sub','${u}',false);set role authenticated`)}
