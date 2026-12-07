@@ -8,9 +8,9 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
  const intelligence=canReview?import('./ideas-intelligence.mjs').catch(()=>null):Promise.resolve(null);
  const alerts=canReview?import('./idea-alert-settings.mjs').catch(()=>null):Promise.resolve(null);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
- let mountIdeaWorkflow,ideaAttachments;
+ let mountIdeaWorkflow,ideaAttachments,ideaCalendarDay,ideaCalendarLabel;
  try{
-  [{mountIdeaWorkflow},{ideaAttachments}]=await Promise.all([import('./ideas-workflow.mjs'),import('./ideas-attachments.mjs')]);
+  [{mountIdeaWorkflow,ideaCalendarDay,ideaCalendarLabel},{ideaAttachments}]=await Promise.all([import('./ideas-workflow.mjs'),import('./ideas-attachments.mjs')]);
  }catch{
   if(root.isConnected&&isActor())root.textContent='A Central de Ideias não carregou. Verifique a conexão e reabra a página.';
   return;
@@ -41,6 +41,10 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
  filterCompany.add(new Option(canReview?'Grupo Prohospital · todas':'Todas as autorizadas',''));
  for(const id of reviewScope)filterCompany.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
  const order=root.querySelector('[data-idea-order]');
+ const overdueButton=document.createElement('button');overdueButton.type='button';overdueButton.className='btn secondary';
+ overdueButton.textContent='Retornos atrasados';overdueButton.setAttribute('aria-pressed','false');
+ if(canReview)order.closest('fieldset').append(overdueButton);
+ let overdue=false;
  stage.add(new Option('Todos os status',''));
  for(const [id,label] of Object.entries(labels))stage.add(new Option(label,id));
  const quick=root.querySelector('[data-ideas-quick]');
@@ -56,6 +60,9 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
  const protocolFilter=root.querySelector('[data-protocol]');
  if(/^IdeiaProh-[0-9]{3}-[0-9]{8}$/.test(protocol||''))protocolFilter.value=protocol;
  let loading=0,page=0,authorFilter=null;
+ overdueButton.addEventListener('click',()=>{
+  overdue=!overdue;overdueButton.setAttribute('aria-pressed',String(overdue));page=0;void draw();
+ });
  const authorChip=root.querySelector('[data-ideas-author-filter]');
  const relevance={baixa:'Baixa',media:'Média',alta:'Alta'};
  const dateText=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
@@ -64,7 +71,10 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
  async function draw(){
   const tick=++loading;
   const pageSize=25;
-  let query=supabase.from('cip_team_ideas').select('*',{count:'exact'}).in('company',reviewScope);
+  const day=ideaCalendarDay();
+  const selection=canReview?(overdue?'*,cip_idea_followups!inner(due_on,closed_at)':'*,cip_idea_followups(due_on,closed_at)'):'*';
+  let query=supabase.from('cip_team_ideas').select(selection,{count:'exact'}).in('company',reviewScope);
+  if(overdue)query=query.is('cip_idea_followups.closed_at',null).lt('cip_idea_followups.due_on',day).order('cip_idea_followups(due_on)',{ascending:true});
   if(protocolFilter.value.trim())query=query.ilike('protocol',protocolFilter.value.trim());
   if(filterCompany.value)query=query.eq('company',filterCompany.value);
   if(authorFilter)query=query.eq('author',authorFilter.id);
@@ -88,7 +98,7 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
   const authorById=new Map((authors.data||[]).map(row=>[row.idea_id,row.author_label]));
   if(canReview&&!authorFilter){
    const follow=el('button','Priorizar as ideias recebidas há mais tempo');follow.type='button';follow.className='btn secondary';
-   follow.addEventListener('click',()=>{stage.value='recebida';order.value='old';stage.dispatchEvent(new Event('change'));});
+   follow.addEventListener('click',()=>{overdue=false;overdueButton.setAttribute('aria-pressed','false');stage.value='recebida';order.value='old';stage.dispatchEvent(new Event('change'));});
    list.append(follow);
   }
   if(!authorFilter)list.append(el('h2','Indicadores das contribuições'));
@@ -122,7 +132,7 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
    list.append(el('p','Indicadores temporariamente indisponíveis.'));
   }
   list.append(el('h2','Contribuições · '+(result.count??0)));
-  if(!rows.length)list.append(el('p','Nenhuma contribuição registrada nesta operação.'));
+  if(!rows.length)list.append(el('p',overdue?'Nenhum retorno atrasado com estes filtros.':'Nenhuma contribuição registrada nesta operação.'));
   for(const item of rows){
    const entry=el('article','');entry.className='card';
    const heading=el('div',''),badge=el('span',labels[item.stage]||'Sem etapa');
@@ -130,6 +140,11 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
    const identity=el('div',''),protocol=el('small',item.protocol||'Sem protocolo');
    protocol.className='ideas-protocol';identity.append(protocol,el('h3',item.title));
    heading.append(identity,badge);entry.append(heading);
+   const commitment=item.cip_idea_followups;
+   if(commitment?.due_on&&!commitment.closed_at){
+    const late=commitment.due_on<day;
+    entry.append(el('p',(late?'Retorno atrasado desde ':'Retorno previsto para ')+ideaCalendarLabel(commitment.due_on)));
+   }
    const description=el('p',item.description);description.className='ideas-description';
    const author=el('p','');author.className='ideas-author';
    const name=authorById.get(item.id)||'Identificação indisponível';
@@ -197,7 +212,7 @@ export async function mountTeamIdeas({host,actor,scope,supabase,role,isActor}){
  }
  root.querySelector('[data-ideas-clear]').addEventListener('click',()=>{
   for(const filter of [filterCompany,month,stage,protocolFilter])filter.value='';syncQuick();
-  order.value='recent';authorFilter=null;authorChip.hidden=true;page=0;void draw();
+  order.value='recent';overdue=false;overdueButton.setAttribute('aria-pressed','false');authorFilter=null;authorChip.hidden=true;page=0;void draw();
  });
  for(const filter of [filterCompany,month,stage,protocolFilter,order])filter.addEventListener('change',()=>{page=0;void draw();});
  form.addEventListener('submit',async event=>{
