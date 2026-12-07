@@ -1,0 +1,54 @@
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const engine=process.env.CIP_PGLITE_MODULE;
+const id=n=>'10000000-1000-4000-8000-'+String(n).padStart(12,'0');
+const author=id(1),manager=id(2),other=id(3),idea=id(4);
+test('draft queue, scopes, revision guard, and internal human review only',{skip:!engine},async()=>{
+ const {PGlite}=await import(engine),db=new PGlite();
+ const as=(actor,role='authenticated')=>db.exec(`reset role;select set_config('test.uid','${actor}',false);set role ${role}`);
+ const rpc=async(fn,args,...values)=>(await db.query('select public.'+fn+'('+args+') as r',values)).rows[0].r;
+ try{
+  await db.exec(`
+   create role anon;create role authenticated;create role service_role;
+   create schema auth;create schema storage;grant usage on schema auth to authenticated;
+   create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+   create table public.cip_team_ideas(id uuid primary key,company text,author uuid,flow_revision integer default 0,title text,description text,category text);
+   create table public.fixture_notes(idea uuid,note text);
+   create table storage.objects(bucket_id text,name text);
+   create function public.cip_idea_flow_role(c text) returns text language sql as $$select case when c='a' then case auth.uid()::text when '${manager}' then 'gestor' when '${author}' then 'colaborador' end end$$;
+   create function public.cip_idea_triage_record(i uuid,k text,n text,p text,c text,a uuid) returns void language sql security definer as $$insert into public.fixture_notes values(i,n)$$;
+   insert into public.cip_team_ideas(id,company,author,title,description,category) values('${idea}','a','${author}','Nome fictício','Texto sintético','ideia');
+   insert into storage.objects values('cip-idea-files','${idea}/pdf'),('cip-idea-files','${idea}/secret.pdf'),('cip-idea-files','${idea}/more/pdf'),('wrong','${idea}/jpg');
+  `);
+  await db.exec(await readFile(new URL('../../../supabase/migrations/20261207141000_cip_doquita_idea_analysis.sql',import.meta.url),'utf8'));
+  await as(author);
+  await assert.rejects(rpc('cip_idea_ai_latest','$1',idea),/idea_forbidden/);
+  await as(other);
+  await assert.rejects(rpc('cip_idea_ai_begin','$1,$2',idea,true),/idea_forbidden/);
+  await as(manager);
+  assert.equal((await rpc('cip_idea_ai_latest','$1',idea)).state,'sem_solicitacao');
+  const source=await rpc('cip_idea_ai_begin','$1,$2',idea,true);
+  assert.deepEqual(source.files,['pdf']);
+  await assert.rejects(rpc('cip_idea_ai_begin','$1,$2',idea,true),/idea_ai_rate_limit/);
+  await assert.rejects(rpc('cip_idea_ai_finish','$1,$2,$3',source.id,'pronta',{resumo:'fake'}),/permission denied/);
+  await as(manager,'service_role');
+  await rpc('cip_idea_ai_finish','$1,$2,$3',source.id,'em_analise',null);
+  await rpc('cip_idea_ai_finish','$1,$2,$3',source.id,'precisa_revisao',{resumo:'Resultado incompleto de teste'});
+  await as(manager);
+  assert.equal((await rpc('cip_idea_ai_latest','$1',idea)).can_review,true);
+  await rpc('cip_idea_ai_review','$1,$2,$3',idea,source.id,'Validação humana do conteúdo');
+  assert.equal((await rpc('cip_idea_ai_latest','$1',idea)).state,'revisada');
+  await assert.rejects(rpc('cip_idea_ai_review','$1,$2,$3',idea,source.id,'Uma segunda tentativa duplicada'),/idea_invalid_request/);
+  const next=await rpc('cip_idea_ai_begin','$1,$2',idea,false);
+  await as(manager,'service_role');
+  await rpc('cip_idea_ai_finish','$1,$2,$3',next.id,'pronta',{resumo:'Modelo fictício'});
+  await db.exec("reset role;update public.cip_team_ideas set flow_revision=1");
+  await as(manager);
+  assert.equal((await rpc('cip_idea_ai_latest','$1',idea)).stale,true);
+  await assert.rejects(rpc('cip_idea_ai_review','$1,$2,$3',idea,next.id,'Revisão de decisão desatualizada'),/idea_refresh_required/);
+  await db.exec('reset role');
+  const {rows}=await db.query('select * from public.fixture_notes');
+  assert.equal(rows.length,1);assert.match(rows[0].note,/Validação humana/);
+ }finally{await db.close();}
+});
