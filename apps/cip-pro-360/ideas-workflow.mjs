@@ -10,6 +10,8 @@ export function workflowNext(stage,role){
  if(stage==='validada')return {stage:'implantada',label:'Registrar implantação',note:'Resultado ou evidência da implantação'};
  return null;
 }
+export const ideaCalendarDay=()=>new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date());
+export const ideaCalendarLabel=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):'—';
 const dateText=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
 function create(tag,text='',className=''){
  const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node;
@@ -56,13 +58,15 @@ function errorText(error){
  const m=String(error?.message||'');
  if(m.includes('idea_refresh_required'))return 'A ideia mudou enquanto você trabalhava. Feche e reabra a linha do tempo antes de tentar novamente.';
  if(m.includes('idea_forbidden'))return 'Este cadastro ou etapa não permite a ação com seu perfil.';
+ if(m.includes('idea_invalid_followup_date'))return 'Escolha uma data entre hoje e os próximos 365 dias.';
  if(m.includes('idea_invalid_assignee'))return 'O responsável não está mais disponível nesta operação.';
  return 'Não foi possível salvar. Confira o preenchimento e tente novamente.';
 }
 export function mountIdeaWorkflow({db,item,active=()=>true,onChange=()=>{},onSaved=()=>{},authorOnly=false}){
  const details=create('details','','ideas-workflow'),caption=create('summary','Linha do tempo e próximos passos');
+ const commitment=create('div','','ideas-commitment');commitment.hidden=true;
  const list=create('ol','','ideas-timeline'),actions=create('div','','ideas-workflow-actions');
- const status=create('p');status.setAttribute('role','status');details.append(caption,status,list,actions);
+ const status=create('p');status.setAttribute('role','status');details.append(caption,status,commitment,list,actions);
  let revision=0;
  const connected=()=>active()&&details.isConnected&&details.open;
  function formShell(title){
@@ -146,14 +150,53 @@ export function mountIdeaWorkflow({db,item,active=()=>true,onChange=()=>{},onSav
   save(form,submit,feedback,()=>db.rpc('cip_idea_triage_record',{p_id:item.id,p_kind:'evolucao',p_note:'Plano de piloto\n'+inputs.map(([name,control])=>name+': '+control.value.trim()).join('\n'),p_priority:null,p_category:null,p_assignee:null}));
   actions.append(panel);
  }
+ function showFollowup(current){
+  if(!current)return;
+  if(current.due_on){
+   commitment.hidden=false;commitment.dataset.state=current.closed?'concluido':current.overdue?'atrasado':'previsto';
+   const prefix=current.closed?'Retorno concluído':current.overdue?'Retorno atrasado':'Retorno previsto';
+   commitment.append(create('strong',prefix+(current.closed?'':' · '+ideaCalendarLabel(current.due_on))),create('p',current.next_step||''));
+   if(current.can_manage&&!authorOnly)commitment.append(create('small','Responsável: '+(current.responsible_label||'Cadastro indisponível; atribua outro responsável')));
+  }
+  if(authorOnly||!current.can_manage)return;
+  const {panel,form,feedback}=formShell(current.due_on&&!current.closed?'Alterar compromisso de retorno':'Definir próximo passo e prazo');
+  const person=create('select'),due=create('input'),step=create('textarea'),submit=button('Registrar compromisso');
+  person.required=true;person.add(new Option('Selecione o responsável',''));due.type='date';due.required=true;due.min=ideaCalendarDay();
+  if(!current.closed&&current.due_on>=due.min)due.value=current.due_on;
+  step.required=true;step.minLength=10;step.maxLength=500;step.rows=2;step.value=current.closed?'':current.next_step||'';
+  form.append(create('p','O autor verá o próximo passo e o prazo no próprio protocolo. O nome do responsável aparece apenas para a gestão.'),field('Responsável pelo retorno',person),field('Data de retorno',due),field('Próximo passo para o autor',step),submit,feedback);
+  panel.addEventListener('toggle',async()=>{
+   if(!panel.open||person.options.length>1)return;
+   try{
+    const {data,error}=await db.rpc('cip_idea_followup_people',{p_id:item.id});
+    if(error)throw error;
+    if(!connected())return;
+    person.replaceChildren(new Option('Selecione o responsável',''));
+    for(const entry of data||[])person.add(new Option(entry.label,entry.user_id));
+    person.value=person.querySelector('option[value="'+CSS.escape(current.responsible||'')+'"]')?current.responsible||'':'';
+    if(person.options.length===1)feedback.textContent='Não há responsáveis ativos disponíveis.';
+   }catch{if(connected())feedback.textContent='Não foi possível carregar os responsáveis. Reabra este formulário.';}
+  });
+  save(form,submit,feedback,()=>db.rpc('cip_idea_followup_save',{p_id:item.id,p_version:current.version,p_responsible:person.value,p_due:due.value,p_step:step.value,p_close:false}));
+  actions.append(panel);
+  if(current.due_on&&!current.closed){
+   const done=formShell('Dar retorno e concluir compromisso');
+   const note=create('textarea'),send=button('Registrar devolutiva','submit');
+   note.required=true;note.minLength=10;note.maxLength=500;note.rows=3;
+   done.form.append(field('Devolutiva visível ao autor',note),send,done.feedback);
+   save(done.form,send,done.feedback,()=>db.rpc('cip_idea_followup_save',{p_id:item.id,p_version:current.version,p_responsible:null,p_due:null,p_step:note.value,p_close:true}));
+   actions.append(done.panel);
+  }
+ }
  async function load(){
-  const stamp=++revision;status.textContent='Carregando linha do tempo…';actions.replaceChildren();
+  const stamp=++revision;status.textContent='Carregando linha do tempo…';actions.replaceChildren();commitment.replaceChildren();commitment.hidden=true;
   try{
-   const {data,error}=await db.rpc('cip_idea_workflow',{p_id:item.id});
+   const [{data,error},commit]=await Promise.all([db.rpc('cip_idea_workflow',{p_id:item.id}),Promise.resolve(db.rpc('cip_idea_followup',{p_id:item.id})).catch(()=>null)]);
    if(!connected()||stamp!==revision)return;
    if(error||!data)throw error||new Error('unavailable');
    list.replaceChildren(...(data.events||[]).map(eventLine));
    status.textContent='';
+   if(!commit?.error)showFollowup(commit?.data);
    if(data.canEdit&&data.idea)showEdit(data);
    if(data.canReview&&!authorOnly){showProgress(data);showNotes(data);showPilot();}
   }catch{
