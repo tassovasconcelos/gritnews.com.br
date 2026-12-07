@@ -1,6 +1,7 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BarChart3, CheckCircle2, Clock3, CreditCard, LogOut, Megaphone, Menu, RefreshCw, Search, ShieldCheck, Store, UsersRound, Wrench, X } from 'lucide-react';
 import { supabase } from './lib/supabase';
+import {passwordLoginMessage} from './lib/passwordLoginMessage';
 import { Brand } from './Brand';
 import type { AdminSubscription, AdminTenant } from './AdminCustomers';
 import AdminCampaigns from './AdminCampaigns';
@@ -36,6 +37,7 @@ function setupErrorMessage(code?:string,detail?:string){
 }
 
 export default function Admin(){
+ const loginInFlight=useRef(false);
  const[session,setSession]=useState<any>(null);const[allowed,setAllowed]=useState<boolean|null>(null);
  const[screen,setScreen]=useState<AdminScreen>(new URLSearchParams(location.search).has('client')?'clients':'overview');const[mobileNav,setMobileNav]=useState(false);
  const[leads,setLeads]=useState<Lead[]>([]);const[tenants,setTenants]=useState<Tenant[]>([]);const[subs,setSubs]=useState<Sub[]>([]);const[requests,setRequests]=useState<SetupReq[]>([]);
@@ -46,7 +48,22 @@ export default function Admin(){
  async function checkPayments(){try{const r=await fetch('https://pcrwtoddavpvkaxwtstc.supabase.co/functions/v1/mercadopago-health');setPaymentStatus(await r.json())}catch{setPaymentStatus(null)}}
  async function configurePayments(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setPaymentBusy(true);setPaymentMsg('');const f=new FormData(e.currentTarget);const{data,error}=await supabase.functions.invoke('configure-mercadopago',{body:{access_token:String(f.get('access_token')||''),webhook_secret:String(f.get('webhook_secret')||''),mode:String(f.get('mode')||'production')}});if(error){setPaymentMsg(`Falha de comunicação com o configurador: ${error.message}`)}else if(!data?.ok){const map:Record<string,string>={invalid_access_token:'Access Token rejeitado pelo Mercado Pago. Confira a aplicação e o ambiente.',missing_credentials:'Preencha Access Token e Webhook Secret.',vault_access_token_failed:'Não foi possível gravar o Access Token no cofre seguro.',vault_webhook_failed:'Não foi possível gravar a assinatura do webhook no cofre seguro.',vault_mode_failed:'Não foi possível gravar o ambiente no cofre seguro.',forbidden:'Esta conta não tem permissão para configurar o gateway.'};setPaymentMsg(map[data?.error]||`Falha: ${data?.error||'erro desconhecido'}${data?.detail?` — ${data.detail}`:''}`)}else{setPaymentMsg(`Mercado Pago conectado${data.nickname?` à conta ${data.nickname}`:''}.`);(e.currentTarget as HTMLFormElement).reset();await checkPayments()}setPaymentBusy(false)}
  async function manageSetup(tenantId:string,action:'start'|'approve'){if(!supabase)return;setSetupNotice(null);setActionBusy(tenantId+action);try{const{data,error}=await supabase.functions.invoke('manage-tenant-setup',{body:{tenant_id:tenantId,action}});if(error){setSetupNotice({kind:'error',text:setupErrorMessage(undefined,error.message)});return}if(!data?.ok){setSetupNotice({kind:data?.error==='payment_required'?'warning':'error',text:setupErrorMessage(data?.error,data?.detail)});return}setSetupNotice({kind:'success',text:action==='approve'?'Ambiente liberado com sucesso. O teste assistido de 3 dias foi iniciado.':'Preparação iniciada. O ambiente agora está em homologação.'});await refresh()}finally{setActionBusy(null)}}
- async function authenticate(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);setMsg('');const f=new FormData(e.currentTarget);const email=String(f.get('email')||'').trim().toLowerCase();const password=String(f.get('password')||'');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8){setMsg('Informe e-mail e senha válidos.');setBusy(false);return}const{data,error}=await supabase.auth.signInWithPassword({email,password});if(error||!data.session){setMsg('E-mail ou senha inválidos.');setBusy(false);return}setSession(data.session);await loadAccess(data.session.user.id);setBusy(false)}
+ async function authenticate(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  if(!supabase||loginInFlight.current)return;
+  loginInFlight.current=true;
+  setBusy(true);setMsg('');
+  try{
+   const f=new FormData(e.currentTarget);
+   const email=String(f.get('email')||'').trim().toLowerCase();
+   const password=String(f.get('password')||'');
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8){setMsg('Informe e-mail e senha válidos.');return}
+   const{data,error}=await supabase.auth.signInWithPassword({email,password});
+   if(error||!data.session){setMsg(passwordLoginMessage(error));return}
+   setSession(data.session);await loadAccess(data.session.user.id);
+  }catch(error){setMsg(passwordLoginMessage(error,false,true))}
+  finally{loginInFlight.current=false;setBusy(false)}
+ }
  async function logout(){await supabase?.auth.signOut();setSession(null);setAllowed(null)}
  const active=subs.filter(s=>s.status==='active').length,trials=tenants.filter(t=>t.subscription_status==='trialing').length,overdue=subs.filter(s=>s.status==='past_due').length;
  const funnel=useMemo(()=>['new','contacted','qualified','trial','proposal','won'].map(status=>({status,count:leads.filter(l=>l.status===status).length})),[leads]);
