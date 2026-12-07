@@ -143,7 +143,22 @@ document.querySelector('#apply-template').addEventListener('click',()=>{
 idea.addEventListener('input',()=>{guide();saveDraft();});
 const search=document.querySelector('#history-search'), stage=document.querySelector('#history-stage'), historyCount=document.querySelector('#history-count');
 let historyRows=[];
-mountIdeasShell({root:document.querySelector('[data-ideas-main]'),form:idea,history});
+const management=document.querySelector('#idea-management'),managementTab=document.querySelector('#management-tab');
+let managementRole=null,managementEpoch=0,managementMounted=false,accessibleOperations=[];
+function resetManagement(){
+ managementEpoch++;managementRole=null;managementMounted=false;accessibleOperations=[];
+ managementTab.hidden=true;management.hidden=true;management.replaceChildren();
+}
+const ideaShell=mountIdeasShell({root:document.querySelector('[data-ideas-main]'),form:idea,history,management,onManagement:()=>{
+ if(!managementRole||managementMounted)return;
+ managementMounted=true;
+ const epoch=managementEpoch,owner=actor,role=managementRole;
+ const isActor=()=>managementEpoch===epoch&&actor===owner&&!!owner;
+ management.textContent='Carregando a fila de ideias do Grupo…';
+ import('./ideas-management.mjs').then(m=>{
+  if(isActor())return m.mountTeamIdeas({host:management,actor:owner,scope:accessibleOperations,supabase:db,role,isActor,embedded:true});
+ }).catch(()=>{if(isActor()){managementMounted=false;management.textContent='Não foi possível abrir a fila. Selecione a aba novamente.';}});
+}});
 let closeIdeaAttachment=()=>{};
 let ideaComponents;
 const loadIdeaComponents=()=>ideaComponents??=Promise.all([import('./ideas-workflow.mjs'),import('./ideas-attachments.mjs')]).catch(error=>{ideaComponents=undefined;throw error;});
@@ -248,6 +263,7 @@ changePassword.addEventListener('submit',async event=>{
 });
 async function open(){
  const {data:{session}}=await db.auth.getSession();
+ resetManagement();
  const nextActor=session?.user.id??null;if(actor!==nextActor)closeIdeaAttachment();actor=nextActor;
  renewSession.hidden=true;changePassword.hidden=true;login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
@@ -261,13 +277,23 @@ async function open(){
  }
  const permission=await db.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
  if(permission.error||permission.data!==true){status.textContent='A Central de Ideias não está liberada para sua conta. Procure a administração do CIP.';return;}
- const responses=await Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company})));
+ const expected=actor, epoch=managementEpoch;
+ const [responses,group]=await Promise.all([Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company}))),
+  db.rpc('cip_idea_group_role',{p_company:'shopping_prohospital'})]);
+ if(actor!==expected||epoch!==managementEpoch)return;
+ accessibleOperations=entries.filter((_,i)=>responses[i].data===true).map(([id])=>id);
+ managementRole=!group.error&&['superadm','diretoria','gestor'].includes(group.data)?group.data:null;
+ managementTab.hidden=!managementRole;
  const select=idea.elements.namedItem('company');
  select.replaceChildren(...entries.filter((_,i)=>responses[i].data===true).map(([id,name])=>new Option(name,id)));
  idea.hidden=!select.options.length;
  status.textContent=responses.every(result=>result.error)?'Conecte-se para verificar seu acesso.':idea.hidden?'Seu acesso ainda não está habilitado para uma operação. Procure a liderança da sua unidade.':'';
  document.querySelector('#operation').hidden=select.options.length===1;
- if(!idea.hidden){restoreDraft();updateSubmission();guide();history.hidden=false;void loadHistory();}
+ if(!idea.hidden){
+  restoreDraft();updateSubmission();guide();history.hidden=false;void loadHistory();
+  ideaShell.sync();
+  if(managementRole&&/^IdeiaProh-[0-9]{3}-[0-9]{8}$/.test(new URLSearchParams(location.search).get('ideia')||''))ideaShell.select('gestao');
+ }
 }
 login.addEventListener('submit',async e=>{
  e.preventDefault();const button=login.querySelector('button');button.disabled=true;
@@ -327,5 +353,6 @@ idea.addEventListener('submit',async e=>{
   document.querySelector('#extra').open=false;updateSubmission();guide();void loadHistory();
  }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;field('file').disabled=false;}
 });
+db.auth.onAuthStateChange?.((event,session)=>{if(event==='SIGNED_OUT'&&actor)resetManagement();});
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
 
