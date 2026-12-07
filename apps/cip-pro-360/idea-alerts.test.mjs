@@ -5,14 +5,14 @@ const secret='fixture-worker-secret-000000000001',token='1234:'+ 'A'.repeat(30);
 const job={id:'00000000-0000-4000-8000-000000000001',lease:'00000000-0000-4000-8000-000000000002'};
 const valid={chat:'1234500000',protocol:'IdeiaProh-001-07122026',company:'shopping_prohospital',kind:'new',file_link:false};
 const request=key=>new Request('https://fixture.invalid',{method:'POST',headers:key?{'x-cip-idea-alert-worker':key}:{}});
-function fixture({grant=valid,delivery='sent',ack=true,document=null,revoked=false}={}){
+function fixture({grant=valid,delivery='sent',ack=true,document=null,revoked=false,brief=null,ext="pdf"}={}){
  const calls=[];
  let rechecks=0;
  const db={storage:{from:bucket=>({download:async path=>{assert.equal(bucket,'cip-idea-files');calls.push(['download',path]);return {data:document};}})},rpc:async(n,p)=>{calls.push([n,p]);switch(n){
   case 'cip_bot_config_read':return {data:{token}};
   case 'cip_idea_alert_claim':return {data:[job]};
   case 'cip_idea_alert_begin':return {data:grant};
-  case 'cip_idea_alert_document_material':return {data:++rechecks===2&&revoked?null:{object_name:job.id+'/pdf'}};
+  case 'cip_idea_alert_document_material':return {data:++rechecks===2&&revoked?null:{object_name:ext?job.id+'/'+ext:null,brief}};
   case 'cip_idea_alert_finish':return {data:ack};default:throw Error('unexpected');}}};
  const fetcher=async(url,opts)=>{
   const body=opts.body instanceof FormData?Object.fromEntries(opts.body):JSON.parse(opts.body);calls.push(['fetch',body]);
@@ -35,7 +35,7 @@ test('restricted or stale recipients never reach Telegram',async()=>{
 test('alert payload contains one authenticated CIP link and never passes title, content, names or attachment URLs',async()=>{
  const payload=renderIdeaAlert({...valid,file_link:true,kind:'file',title:'Private title',description:'Private body',signed_url:'https://fixture.invalid/token',file_name:'secret.pdf'});
  const s=JSON.stringify(payload);
- assert.match(s,/cip\.gritnews\.com\.br/);assert.match(s,/#\/ideias/);assert.match(s,/protect_content/);
+ assert.match(s,/cip\.gritnews\.com\.br/);assert.match(s,/ideias\.html\?ideia=/);assert.match(s,/protect_content/);
  assert.doesNotMatch(s,/Private title|Private body|secret\.pdf|fixture\.invalid|storage/);
  for(const chat of [-123456,'-123456','@group','1\n2',123456])assert.equal(renderIdeaAlert({...valid,chat}),null);
  assert.equal(renderIdeaAlert({...valid,protocol:'IdeiaProh-001-07122026&token=x'}),null);
@@ -75,4 +75,18 @@ test('scheduler secret uses private verifier only in Vault mode and fails closed
  assert.equal((await denied(req())).status,401);assert.equal(rpc,1);
  const forbidden=createIdeaAlertHandler({db,secret:'b'.repeat(64),authorize:async()=>true});
  assert.equal((await forbidden(req())).status,401);assert.equal(rpc,1);
+});
+
+
+test('only a reviewed package adds a brief, and authorized audio is a protected document',async()=>{
+ const brief='Proposta de teste para reduzir retrabalho e medir retorno.';
+ const document=new Blob([new Uint8Array([82,73,70,70,0,0,0,0,87,65,86,69,0,0,0,0])]);
+ for(const ext of [null,'wav']){
+  const f=fixture({grant:{...valid,kind:'document'},document,brief,ext});
+  const r=await f.handler(request(secret));assert.equal((await r.json()).sent,1);
+  const body=f.calls.find(([kind])=>kind==='fetch')[1];
+  assert.match(body.caption||body.text,/Resumo revisado: Proposta de teste/);
+  assert.equal(f.calls.some(([kind])=>kind==='download'),!!ext);
+  if(ext)assert.equal(body.document.name,valid.protocol+'.wav');
+ }
 });
