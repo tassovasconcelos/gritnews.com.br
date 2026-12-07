@@ -47,6 +47,8 @@ jobs:
         run: pnpm run build
       - name: Waiter ordering, permissions and category tests
         run: pnpm run test:waiter
+      - name: New-client setup and sales-test reset
+        run: node --test scripts/grit-implantation.test.mjs
       - name: Fiscal database and receipt tests
         run: pnpm run test:fiscal
       - name: Shared settings, catalog and access tests

@@ -351,6 +351,7 @@ export default function GritAppsAdmin() {
             <Store />
             <span>Operações dos clientes</span>
           </a>
+          <a className="admin-nav-item" href="/admin/operacoes#novo-cliente"><UserRound /><span>Novo cliente</span></a>
           <a className="admin-nav-item" href="/admin/apps/security">
             <ShieldCheck />
             <span>Segurança e operação</span>
