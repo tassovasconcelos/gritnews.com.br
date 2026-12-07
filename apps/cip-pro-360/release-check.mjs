@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 
 export const OFFICIAL_LOGO_SHA256 = '1bdf5e051a137268d2aad2a6db750f53faecf1e590e673c9ed5d3a4e87c29d79';
 export const TARGET = 'https://cip.gritnews.com.br';
-const REQUIRED_FILES = ['index.html', 'marketplace-sales-ui.mjs', 'ideias.html', 'ideias.webmanifest', 'ideias-favicon.svg', 'ideias-icon-180.png', 'ideias-icon-192.png', 'ideias-icon-512.png', 'ideas-app.mjs', 'ideas-workflow.mjs', 'ideas-intelligence.mjs', 'idea-alert-settings.mjs', 'ideas-shell.mjs', 'ideas-attachments.mjs', 'ideas-standalone.css', 'ideas-dashboard.css', 'command-room.svg', 'tower-engine.mjs', 'tower-ui.mjs', 'tower-abc-ui.mjs', 'tower-pricing-engine.mjs', 'tower.css', 'tower-live-office.mjs', 'tower-office-3d.mjs', 'tower-live-office.css', 'command-center-engine.mjs', 'command-center-ui.mjs', 'command-center.css', 'ops-consumption-engine.mjs', 'ops-consumption-ui.mjs', 'ops-consumption.css', 'navigation.css', 'navigation-data.mjs', 'navigation-ui.mjs', 'readiness.mjs', 'cip-auth.js', 'presentation.mjs', 'presentation.css', 'supabase-js-2.57.0.mjs', 'doquita-insights.mjs', 'erp-ui.mjs', 'stock-reference.mjs', 'procfit-status-ui.mjs', 'procfit-catalog-ui.mjs', 'erp-engine.mjs', 'pricing-ui.mjs', 'pricing-desk-ui.mjs', 'pricing-evidence-view.mjs', 'pricing-desk-engine.mjs', 'pricing-desk.css', 'market-radar-ui.mjs', 'market-directory-ui.mjs', 'market-watch-ui.mjs', 'market-specialties.mjs', 'market-radar-engine.mjs', 'market-radar.css', 'faro-hourly-ui.mjs', 'faro-hourly.css', 'pricing-engine.mjs', 'pricing-intelligence.mjs', 'campaign-planner.css', 'campaign-planner-engine.mjs', 'pricing-campaign-engine.mjs', 'shopping-position.mjs', 'stock-action-engine.mjs', 'stock-actions-ui.mjs', 'agent-capabilities.mjs', 'process-engine.mjs', 'process-consultant.mjs', 'process-ui.mjs', 'bot-ui.mjs', 'agents-data.mjs', 'agents-ui.mjs', 'agent-operations-ui.mjs', 'agent-operations-engine.mjs', 'academy-ui.mjs', 'admin-ui.mjs', 'ativar.html', 'cip-activation.js', 'academy-engine.mjs', 'agents.css', 'b2g-radar.mjs', 'b2g-research.mjs', 'b2g-research-ui.mjs', 'b2g-discovery.mjs', 'b2g-discovery-ui.mjs', 'b2g-sources.mjs', 'b2g-vocabulary.mjs', 'b2g-catalog.json', 'b2g-snapshot.json', 'recuperar.html', 'grit-recovery.js', '.htaccess', 'robots.txt', 'health.json', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'logo-cip-512.jpg'];
+const REQUIRED_FILES = ['index.html', 'marketplace-sales-ui.mjs', 'ideias.html', 'ideias.webmanifest', 'ideias-favicon.svg', 'ideias-icon-180.png', 'ideias-icon-192.png', 'ideias-icon-512.png', 'ideas-app.mjs', 'ideas-management.mjs', 'ideas-workflow.mjs', 'ideas-intelligence.mjs', 'idea-alert-settings.mjs', 'ideas-shell.mjs', 'ideas-attachments.mjs', 'ideas-standalone.css', 'ideas-dashboard.css', 'command-room.svg', 'tower-engine.mjs', 'tower-ui.mjs', 'tower-abc-ui.mjs', 'tower-pricing-engine.mjs', 'tower.css', 'tower-live-office.mjs', 'tower-office-3d.mjs', 'tower-live-office.css', 'command-center-engine.mjs', 'command-center-ui.mjs', 'command-center.css', 'ops-consumption-engine.mjs', 'ops-consumption-ui.mjs', 'ops-consumption.css', 'navigation.css', 'navigation-data.mjs', 'navigation-ui.mjs', 'readiness.mjs', 'cip-auth.js', 'presentation.mjs', 'presentation.css', 'supabase-js-2.57.0.mjs', 'doquita-insights.mjs', 'erp-ui.mjs', 'stock-reference.mjs', 'procfit-status-ui.mjs', 'procfit-catalog-ui.mjs', 'erp-engine.mjs', 'pricing-ui.mjs', 'pricing-desk-ui.mjs', 'pricing-evidence-view.mjs', 'pricing-desk-engine.mjs', 'pricing-desk.css', 'market-radar-ui.mjs', 'market-directory-ui.mjs', 'market-watch-ui.mjs', 'market-specialties.mjs', 'market-radar-engine.mjs', 'market-radar.css', 'faro-hourly-ui.mjs', 'faro-hourly.css', 'pricing-engine.mjs', 'pricing-intelligence.mjs', 'campaign-planner.css', 'campaign-planner-engine.mjs', 'pricing-campaign-engine.mjs', 'shopping-position.mjs', 'stock-action-engine.mjs', 'stock-actions-ui.mjs', 'agent-capabilities.mjs', 'process-engine.mjs', 'process-consultant.mjs', 'process-ui.mjs', 'bot-ui.mjs', 'agents-data.mjs', 'agents-ui.mjs', 'agent-operations-ui.mjs', 'agent-operations-engine.mjs', 'academy-ui.mjs', 'admin-ui.mjs', 'ativar.html', 'cip-activation.js', 'academy-engine.mjs', 'agents.css', 'b2g-radar.mjs', 'b2g-research.mjs', 'b2g-research-ui.mjs', 'b2g-discovery.mjs', 'b2g-discovery-ui.mjs', 'b2g-sources.mjs', 'b2g-vocabulary.mjs', 'b2g-catalog.json', 'b2g-snapshot.json', 'recuperar.html', 'grit-recovery.js', '.htaccess', 'robots.txt', 'health.json', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'logo-cip-512.jpg'];
 const LOGO = 'logo-grupo-prohospital.jpg';
 const MANIFEST = 'release-manifest.json';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -20,6 +20,26 @@ export function versionAssetReferences(text, commit, names = REQUIRED_FILES) {
   return text.replace(/(["'])(\.\/([a-zA-Z0-9._-]+\.(?:mjs|js|css)))(?:\?[^"'<>\s]*)?\1/g,
     (whole, quote, relative, name) => allowed.has(name) ? `${quote}${relative}?cip_release=${commit}${quote}` : whole)
     .replaceAll('__CIP_CLIENT_RELEASE__', commit);
+}
+
+// A lazy dependency can be missing even when every advertised URL passes smoke.
+// Walk the Ideas module graph before advertising a release.
+function verifyIdeasDependencies(source, files) {
+  const allowed = new Set(files);
+  const checked = new Set();
+  const queue = ['ideas-app.mjs','ideas-management.mjs'];
+  while (queue.length) {
+    const file = queue.pop();
+    if (checked.has(file)) continue;
+    checked.add(file);
+    const contents = fs.readFileSync(path.join(source, file), 'utf8');
+    const deps = contents.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?)(['"])(\.\/([a-zA-Z0-9._-]+\.(?:mjs|js|css)))(?:\?[^"'<>\s]*)?\1/g);
+    for (const dep of deps) {
+      const name = dep[3];
+      assert.ok(allowed.has(name), `Ideas dependency missing from release: ${file} → ${name}`);
+      if (/\.(?:mjs|js)$/.test(name)) queue.push(name);
+    }
+  }
 }
 
 function commitSha(value) {
@@ -38,6 +58,7 @@ export function prepareRelease(source, output, commit) {
   assert.equal(fs.readdirSync(output).length, 0, 'Release directory must be empty');
   const files = [...REQUIRED_FILES];
   if (fs.existsSync(path.join(source, LOGO))) files.push(LOGO);
+  verifyIdeasDependencies(source, files);
   const manifest = {schema: 1, app: 'cip-pro360', commit_sha: commit, files: {}};
   for (const file of files) {
     let bytes = fs.readFileSync(path.join(source, file));
@@ -153,3 +174,4 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   main().catch(error => { console.error(`::error::${error.message}`); process.exitCode = 1; });
 }
+
