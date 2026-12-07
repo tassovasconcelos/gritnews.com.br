@@ -135,8 +135,6 @@ export function createIdeaAlertHandler({db,secret,authorize,fetcher=fetch}){
       }
       const recheck=await db.rpc('cip_idea_alert_document_material',args);
       if(recheck.error||!recheck.data||(recheck.data.object_name??null)!==path||(recheck.data.brief??null)!==brief)throw new Error('package_not_authorized');
-      const current=await db.rpc('cip_idea_brief_delivery_check',{...args,p_revision:grant.data.brief_revision});
-      if(current.error||current.data!==true)throw new Error('idea_no_longer_authorized');
       if(brief)message.text+='\n\nResumo revisado: '+brief;
       if(checked){
        const form=new FormData();
