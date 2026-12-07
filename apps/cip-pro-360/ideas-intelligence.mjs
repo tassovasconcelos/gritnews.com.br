@@ -4,12 +4,19 @@ const labels={
 };
 const viability={promissora:'Promissora, sujeita a validação',condicionada:'Condicionada às premissas',nao_avaliada:'Não avaliada'};
 const evidenceSpaces={
+ muse_somente_texto:'Muse: anexo não enviado; o piloto lê apenas texto',
  processado:'Enviado para leitura',nao_lido:'Não lido',nao_solicitado:'Leitura não solicitada',limite:'Não processado: limite de tamanho ou quantidade',
  indisponivel:'Não disponível para leitura',formato_invalido:'Formato não reconhecido',transcricao_limite:'Sem transcrição: limite do provedor',
  transcricao_indisponivel:'Sem transcrição: provedor indisponível',transcricao_vazia:'Sem transcrição legível',
  transcricao_parcial:'Transcrição parcial',analise_nao_confirmada:'Leitura não confirmada',
 };
 const limits={
+ muse_text_unavailable:'O piloto Muse recebe somente texto comum autorizado. Anexos ou conteúdo restrito permanecem no CIP.',
+ provider_credential:'O provedor recusou a credencial. A análise não foi concluída.',
+ provider_missing_key:'A credencial do provedor precisa ser configurada.',
+ provider_output:'O provedor não devolveu um rascunho válido.',
+ restricted_text:'Conteúdo não elegível para processamento externo.',
+
  missing_evidence:'Não havia texto suficiente e o anexo não pôde ser usado.',
  provider_limit:'O processador atingiu um limite. A análise não foi concluída.',
  provider_unavailable:'O processador não concluiu a análise.',
@@ -64,6 +71,7 @@ export function mountIdeaIntelligence({db,item,active=()=>true,onSaved=()=>{}}){
  function render(data){
   resultView.replaceChildren();
   const result=data?.result;
+  if(result?.provider==='muse')resultView.append(add('p','Motor: Muse Spark · análise somente do texto.'));
   const reason=limits[data?.reason||result?.reason];
   if(reason)resultView.append(add('p',reason));
   if(data?.stale)resultView.append(add('p','A ideia mudou depois desta análise. Solicite outra revisão para usar o conteúdo atual.'));
@@ -137,3 +145,4 @@ export function mountIdeaIntelligence({db,item,active=()=>true,onSaved=()=>{}}){
  });
  return panel;
 }
+
