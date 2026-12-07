@@ -1,0 +1,149 @@
+export const IDEA_STAGES={recebida:'Recebida',em_analise:'Em análise',validada:'Aprovada',implantada:'Implantada'};
+const kinds={recebimento:'Recebida',etapa:'Mudança de etapa',resposta:'Devolutiva da gestão',agradecimento:'Agradecimento',relevancia:'Relevância',edicao:'Dados da ideia revisados',analise:'Análise interna',sugestao:'Sugestão interna',evolucao:'Evolução da proposta',parecer:'Parecer',triagem:'Triagem e encaminhamento'};
+const priorities={baixa:'Baixa',normal:'Normal',media:'Média',alta:'Alta',urgente:'Urgente'};
+const categories={dica:'Dica',ideia:'Ideia',melhoria:'Melhoria',oportunidade:'Oportunidade'};
+const fieldLabels={title:'Título',description:'Descrição',category:'Categoria'};
+export function workflowNext(stage,role){
+ if(!['gestor','diretoria','superadm'].includes(role))return null;
+ if(stage==='recebida')return {stage:'em_analise',label:'Iniciar análise'};
+ if(stage==='em_analise'&&role!=='gestor')return {stage:'validada',label:'Aprovar ideia',note:'Justificativa ou impacto esperado'};
+ if(stage==='validada')return {stage:'implantada',label:'Registrar implantação',note:'Resultado ou evidência da implantação'};
+ return null;
+}
+const dateText=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
+function create(tag,text='',className=''){
+ const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node;
+}
+function field(label,control){
+ const title=create('label',label);title.append(control);return title;
+}
+function select(options,selected){
+ const control=create('select');for(const [key,label] of Object.entries(options))control.add(new Option(label,key));control.value=selected||Object.keys(options)[0];return control;
+}
+function button(label,type='submit'){
+ const btn=create('button',label,'btn');btn.type=type;return btn;
+}
+function eventLine(event){
+ const li=create('li','','ideas-timeline-event');
+ if(event.internal)li.dataset.visibility='interna';
+ const group=create('div','','ideas-timeline-meta');
+ let label=kinds[event.kind]||'Atualização';
+ if(event.kind==='etapa')label=IDEA_STAGES[event.message]||label;
+ group.append(create('strong',label));
+ const dt=new Date(event.created_at);
+ if(Number.isFinite(dt.getTime())){const time=create('time',dateText.format(dt));time.dateTime=dt.toISOString();group.append(time);}
+ if(event.person)group.append(create('small',event.person));
+ if(event.internal)group.append(create('small','Só equipe autorizada'));
+ li.append(group);
+ if(event.kind!=='etapa'&&event.kind!=='recebimento'){
+  li.append(create('p',event.kind==='relevancia'?(priorities[event.message]||event.message):event.message));
+ }
+ const metadata=[event.category,event.priority&&priorities[event.priority]].filter(Boolean).join(' · ');
+ if(metadata)li.append(create('small',metadata));
+ if(event.diff){
+  const revisions=create('details');revisions.append(create('summary','Ver alterações'));
+  for(const [key,label] of Object.entries(fieldLabels)){
+   if(event.diff.before?.[key]===event.diff.after?.[key])continue;
+   const before=event.diff.before?.[key],after=event.diff.after?.[key];
+   const display=value=>key==='category'?(categories[value]||value||'—'):(value||'—');
+   revisions.append(create('p',label+' antes: '+display(before)),create('p',label+' depois: '+display(after)));
+  }
+  li.append(revisions);
+ }
+ return li;
+}
+function errorText(error){
+ const m=String(error?.message||'');
+ if(m.includes('idea_refresh_required'))return 'A ideia mudou enquanto você trabalhava. Feche e reabra a linha do tempo antes de tentar novamente.';
+ if(m.includes('idea_forbidden'))return 'Este cadastro ou etapa não permite a ação com seu perfil.';
+ if(m.includes('idea_invalid_assignee'))return 'O responsável não está mais disponível nesta operação.';
+ return 'Não foi possível salvar. Confira o preenchimento e tente novamente.';
+}
+export function mountIdeaWorkflow({db,item,active=()=>true,onChange=()=>{},onSaved=()=>{},authorOnly=false}){
+ const details=create('details','','ideas-workflow'),caption=create('summary','Linha do tempo e próximos passos');
+ const list=create('ol','','ideas-timeline'),actions=create('div','','ideas-workflow-actions');
+ const status=create('p');status.setAttribute('role','status');details.append(caption,status,list,actions);
+ let revision=0;
+ const connected=()=>active()&&details.isConnected&&details.open;
+ function formShell(title){
+  const panel=create('details'),summary=create('summary',title),form=create('form','','ideas-workflow-form');
+  const feedback=create('p');feedback.setAttribute('role','status');panel.append(summary,form);return {panel,form,feedback};
+ }
+ function save(form,submit,feedback,fn){
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(submit.disabled)return;submit.disabled=true;feedback.textContent='Salvando…';
+   try{
+    const response=await fn();if(response.error)throw response.error;
+    if(connected()){
+     onSaved('Atualização registrada na linha do tempo.');
+     await onChange();
+     if(connected())void load();
+    }
+   }catch(error){if(connected())feedback.textContent=errorText(error);}
+   finally{submit.disabled=false;}
+  });
+ }
+ function showEdit(state){
+  const {panel,form,feedback}=formShell('Editar dados da ideia');
+  const title=create('input'),description=create('textarea'),category=select(categories,state.idea.category);
+  title.required=true;title.minLength=5;title.maxLength=120;title.value=state.idea.title||'';
+  description.required=true;description.minLength=15;description.maxLength=2500;description.rows=4;description.value=state.idea.description||'';
+  const submit=button('Salvar alterações');
+  form.append(field('Título',title),field('Descrição',description),field('Categoria',category),submit,feedback);
+  save(form,submit,feedback,()=>db.rpc('cip_idea_edit',{p_id:item.id,p_revision:state.revision,p_title:title.value,p_description:description.value,p_category:category.value}));
+  actions.append(panel);
+ }
+ function showProgress(state){
+  const next=workflowNext(state.stage,state.role);
+  if(!next){
+   if(state.stage==='em_analise'&&state.role==='gestor')actions.append(create('p','Depois do parecer, a aprovação é feita pela Diretoria ou pelo Super Admin.'));
+   return;
+  }
+  const {panel,form,feedback}=formShell(next.label), note=create('textarea'),submit=button(next.label);
+  if(next.note){note.required=true;note.minLength=10;note.maxLength=500;note.rows=3;form.append(create('p','A justificativa é visível ao colaborador. Use o registro interno para observações reservadas.'),field(next.note,note));}
+  form.append(submit,feedback);
+  save(form,submit,feedback,()=>db.rpc('cip_idea_progress',{p_id:item.id,p_expected_stage:state.stage,p_stage:next.stage,p_impact:note.value}));
+  actions.append(panel);
+ }
+ function showNotes(state){
+  const {panel,form,feedback}=formShell('Registrar análise, parecer ou encaminhamento');
+  const noteOptions={analise:'Análise',sugestao:'Sugestão',evolucao:'Evolução da proposta',parecer:'Parecer',...(state.canRoute?{triagem:'Triagem e encaminhamento'}:{})};
+  const kind=select(noteOptions),note=create('textarea'),priority=select({baixa:'Baixa',normal:'Normal',alta:'Alta',urgente:'Urgente'},'normal');
+  const routing=create('fieldset'),category=create('input'),assignee=select({'':'Ainda sem responsável'});
+  const submit=button('Registrar no histórico');
+  note.required=true;note.minLength=2;note.maxLength=4000;note.rows=3;
+  category.maxLength=100;routing.hidden=true;
+  routing.append(create('legend','Encaminhamento'),field('Prioridade',priority),field('Categoria da triagem',category),field('Responsável',assignee));
+  form.append(create('p','Registro interno. O colaborador não vê este conteúdo.'),field('Tipo de atualização',kind),field('Registro',note),routing,submit,feedback);
+  kind.addEventListener('change',async()=>{
+   const isRouting=kind.value==='triagem';routing.hidden=!isRouting;category.required=isRouting;
+   if(!isRouting||assignee.options.length>1)return;
+   try{
+    const response=await db.rpc('cip_idea_triage_people',{p_id:item.id});
+    if(response.error)throw response.error;
+    if(connected())for(const person of response.data||[])assignee.add(new Option(person.label,person.user_id));
+   }catch{if(connected())feedback.textContent='Não foi possível carregar a lista de responsáveis.';}
+  });
+  save(form,submit,feedback,()=>{
+   const isRouting=kind.value==='triagem';
+   return db.rpc('cip_idea_triage_record',{p_id:item.id,p_kind:kind.value,p_note:note.value,p_priority:isRouting?priority.value:null,p_category:isRouting?category.value:null,p_assignee:isRouting?assignee.value||null:null});
+  });
+  actions.append(panel);
+ }
+ async function load(){
+  const stamp=++revision;status.textContent='Carregando linha do tempo…';actions.replaceChildren();
+  try{
+   const {data,error}=await db.rpc('cip_idea_workflow',{p_id:item.id});
+   if(!connected()||stamp!==revision)return;
+   if(error||!data)throw error||new Error('unavailable');
+   list.replaceChildren(...(data.events||[]).map(eventLine));
+   status.textContent='';
+   if(data.canEdit&&data.idea)showEdit(data);
+   if(data.canReview&&!authorOnly){showProgress(data);showNotes(data);}
+  }catch{
+   if(connected()&&stamp===revision){list.replaceChildren();status.textContent='Não foi possível carregar. Feche e abra novamente para tentar.';}
+  }
+ }
+ details.addEventListener('toggle',()=>{if(details.open)void load();else revision++;});
+ return details;
+}

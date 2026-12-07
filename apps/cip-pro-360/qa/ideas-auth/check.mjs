@@ -21,6 +21,8 @@ assert.ok(created.temporary_password);
 const first=await login(email,created.temporary_password);
 const target=first.user.id;
 await fn(first.access_token,{action:'list'},403);
+assert.equal((await fn(root,{action:'list'})).users.find(row=>row.user_id===target)?.direct_activation,'pending');
+await fn(root,{action:'set_access',user_id:target,role:'leitura',companies,modules:['ideias'],active:true},409);
 const regen=await fn(root,{action:'reset_direct_ideas',user_id:target});
 assert.ok(regen.temporary_password!==created.temporary_password);
 await login(email,created.temporary_password,400);
@@ -37,6 +39,16 @@ const again=(await login(adminMail,ap)).access_token;
 const row=(await fn(again,{action:'list'})).users.find(x=>x.user_id===target);
 assert.equal(row.work_profile.first_name,work_profile.first_name);assert.deepEqual(row.companies,companies);assert.equal(row.active,true);
 console.log('PASS persisted name and company in a new authenticated read');
+const existingEmail='qa-existing@example.invalid',existingPassword=pwd();
+const existing=await call('/auth/v1/admin/users',service,{email:existingEmail,password:existingPassword,email_confirm:true},200,service);
+const access={action:'create_direct_ideas',email:existingEmail,role:'gestor',companies,modules:['ideias'],
+ work_profile:{first_name:'Gestor',last_name:'QA',workplace:'',department:'',manager:'',team:'',job:'gestor'}};
+await fn(again,access,409);
+const linked=await fn(again,{...access,keep_existing_password:true});
+assert.equal(linked.mode,'existing_identity');assert.equal('temporary_password' in linked,false);
+assert.equal((await login(existingEmail,existingPassword)).user.id,existing.id);
+assert.equal((await fn(again,{action:'list'})).users.find(u=>u.user_id===existing.id)?.role,'gestor');
+console.log('PASS explicit link of a verified identity without changing its password');
 
 const {chromium}=await import(process.env.CIP_QA_PLAYWRIGHT);
 const {readFile}=await import('node:fs/promises');

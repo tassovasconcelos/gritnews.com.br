@@ -1,0 +1,95 @@
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const engine=process.env.CIP_PGLITE_MODULE;
+const resolve=path=>readFile(new URL(path,import.meta.url),'utf8');
+const id=n=>'10000000-1000-4000-8000-'+String(n).padStart(12,'0');
+const author=id(1),manager=id(2),director=id(3),other=id(4),limited=id(5),admin=id(6),idea=id(11),outside=id(12);
+const SHOP='shopping_prohospital',WHOLE='distribuidora_prohospital';
+
+test('edits, access boundaries and the private/public workflow on PostgreSQL',{skip:!engine},async()=>{
+ const {PGlite}=await import(engine);
+ const db=new PGlite();
+ const as=actor=>db.exec(`reset role; select set_config('request.jwt.claim.sub','${actor}',false); set role authenticated;`);
+ const query=(q,args=[])=>db.query(q,args);
+ const rpc=async(name,q,args)=>(await query('select public.'+name+'('+q+') as result',args)).rows[0].result;
+ const flow=(i=idea)=>rpc('cip_idea_workflow','$1',[i]);
+ const advance=(from,to,reason='')=>rpc('cip_idea_progress','$1,$2,$3,$4',[idea,from,to,reason]);
+ try{
+  await db.exec(`
+   create role anon;create role authenticated;
+   create schema auth;
+   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+   create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);
+   create table public.cip_profiles(user_id uuid primary key,active boolean,role text,work_profile jsonb,can_ideas boolean default true);
+   create table public.cip_memberships(user_id uuid,company_id text,active boolean,role text);
+   create table public.cip_directory(user_id uuid,email text);
+   create table public.cip_bot_bindings(user_id uuid,active boolean);
+   grant usage on schema auth to authenticated;
+   grant select on cip_profiles,cip_memberships to authenticated;
+   create function public.cip_can_access(c text) returns boolean language sql stable security definer as $$
+    select exists(select 1 from public.cip_profiles p join public.cip_memberships m on m.user_id=p.user_id where p.user_id=auth.uid() and p.active and m.active and m.company_id=c)
+   $$;
+   create function public.cip_can_use_pilot_module(c text) returns boolean language sql stable security definer as $$
+    select exists(select 1 from public.cip_profiles where user_id=auth.uid() and active and can_ideas and c='ideias')
+   $$;
+   insert into cip_profiles values
+   ('${author}',true,'colaborador','{"first_name":"Aline"}',true),
+   ('${manager}',true,'gestor','{"first_name":"Gerência"}',true),
+   ('${director}',true,'diretoria','{"first_name":"Diretoria"}',true),
+   ('${other}',true,'diretoria','{"first_name":"Outra"}',true),
+   ('${limited}',true,'superadm','{}',false),
+   ('${admin}',true,'superadm','{}',true);
+   insert into cip_memberships values
+    ('${author}','${SHOP}',true,'colaborador'),('${manager}','${SHOP}',true,'gestor'),
+    ('${director}','${SHOP}',true,'diretoria'),('${other}','${WHOLE}',true,'diretoria'),
+    ('${limited}','${SHOP}',true,'superadm'),('${admin}','${SHOP}',true,'superadm');
+  `);
+  for(const migration of ['../team-ideas.sql','../../../supabase/migrations/20261201153000_cip_idea_visibility_and_suspension.sql','../../../supabase/migrations/20261201155000_cip_idea_collaboration.sql','../../../supabase/migrations/20261201231000_cip_idea_management_triage_timeline.sql','../../../supabase/migrations/20261207140000_cip_idea_workflow.sql'])await db.exec(await resolve(migration));
+  await db.exec(`insert into cip_team_ideas(id,company,author,title,description,category) values
+   ('${idea}','${SHOP}','${author}','Ideia teste','Uma descrição inicial fictícia','ideia'),
+   ('${outside}','${WHOLE}','${other}','Outra ideia teste','Uma descrição interna fictícia','ideia');`);
+  await as(author);
+  assert.equal((await flow()).events[0].kind,'recebimento');
+  const edit=(rev,title)=>rpc('cip_idea_edit','$1,$2,$3,$4,$5',[idea,rev,title,'Uma descrição alterada fictícia','melhoria']);
+  assert.equal(await edit(0,'Título revisado'),1);
+  await assert.rejects(edit(0,'Título obsoleto'),/idea_refresh_required/);
+  assert.equal((await flow()).idea.title,'Título revisado');
+  assert.equal((await flow()).events.at(-1).kind,'edicao');
+  assert.equal((await flow()).events.at(-1).diff,null);
+  await assert.rejects(flow(outside),/idea_forbidden/);
+  await assert.rejects(query('select * from cip_idea_revisions'),/permission denied/);
+  await assert.rejects(advance('recebida','em_analise'),/idea_forbidden/);
+  await as(manager);
+  assert.equal((await flow()).events.at(-1).diff.before.title,'Ideia teste');
+  await advance('recebida','em_analise');
+  await assert.rejects(advance('recebida','em_analise'),/idea_refresh_required/);
+  const record=(kind,note,assignee=null)=>rpc('cip_idea_triage_record','$1,$2,$3,$4,$5,$6',[idea,kind,note,kind==='triagem'?'alta':null,kind==='triagem'?'Atendimento':null,assignee]);
+  await record('parecer','Parecer simulado e interno da gestão');
+  await assert.rejects(record('triagem','Encaminhamento fictício'),/idea_forbidden/);
+  await assert.rejects(rpc('cip_idea_review','$1,$2,$3',[idea,'validada','Gestor não decide aprovação']),/idea_invalid_transition/);
+  await as(other);
+  await assert.rejects(flow(),/idea_forbidden/);
+  assert.equal((await query('select count(*)::int n from cip_idea_triage_events where idea_id=$1',[idea])).rows[0].n,0);
+  await as(limited);
+  await assert.rejects(flow(),/idea_forbidden/);
+  await assert.rejects(advance('em_analise','validada','Acesso ao módulo bloqueado'),/idea_forbidden/);
+  await as(director);
+  await assert.rejects(record('triagem','Gestão de outra operação',other),/idea_invalid_assignee/);
+  await record('triagem','Encaminhamento ao gestor da operação',manager);
+  await advance('em_analise','validada','Decisão fictícia de aprovação');
+  await as(manager);
+  assert.ok((await flow()).events.some(x=>x.internal&&x.kind==='triagem'));
+  await advance('validada','implantada','Evidência fictícia da implantação');
+  await as(author);
+  const result=await flow();
+  assert.equal(result.stage,'implantada');assert.equal(result.canEdit,false);
+  assert.ok(!result.events.some(x=>x.internal||x.kind==='parecer'));
+  assert.ok(result.events.some(x=>x.message==='Decisão fictícia de aprovação'));
+  assert.ok(result.events.some(x=>x.message==='Evidência fictícia da implantação'));
+  assert.ok(!result.events.some(x=>x.diff||x.person));
+  await as(admin);await assert.rejects(edit(4,'Título pós implantação'),/idea_forbidden/);
+  await db.exec('reset role;set role anon;');
+  await assert.rejects(flow(),/permission denied/);
+ }finally{await db.close();}
+});

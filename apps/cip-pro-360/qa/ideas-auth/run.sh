@@ -8,7 +8,7 @@ mkdir -p supabase/migrations supabase/functions
 cp -r "$repo/supabase/functions/cip-admin" supabase/functions/
 cp "$repo/apps/cip-pro-360/qa/ideas-auth/base.sql" supabase/migrations/20200101000000_base.sql
 cp "$repo/apps/cip-pro-360/schema/admin.sql" supabase/migrations/20200102000000_admin.sql
-for part in 20261201201000 20261201214000 20261201220500 20261201221500; do cp "$repo"/supabase/migrations/"$part"_*.sql supabase/migrations/; done
+for part in 20261201201000 20261201214000 20261201220500 20261201221500 20261207130200; do cp "$repo"/supabase/migrations/"$part"_*.sql supabase/migrations/; done
 cli start -x studio,imgproxy,storage-api,realtime,logflare,vector,postgres-meta,supavisor >start.log 2>&1 || { grep -Ei 'ERROR|failed|FATAL' start.log | tail -8; exit 1; }
 cli status -o env >local.env
 set -a; source local.env; set +a

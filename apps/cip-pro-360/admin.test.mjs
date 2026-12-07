@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {accessState,canResetDirect,filterAccessUsers,adminFrame} from './admin-ui.mjs';
 import {validAccess,validEmail,roleCapabilities,ROLES} from './admin/access-model.mjs';
 test('only defined roles and companies can be granted; superadmin is never an invite role',()=>{
  for(const role of Object.keys(ROLES))assert.equal(validAccess({role,companies:['shopping_prohospital']}),true);
@@ -27,4 +28,19 @@ test('new accounts require matching strong password before accepting scope',asyn
 });
 test('rejected activation does not claim success and always clears passwords',async()=>{
  const f=await fixture({failAccept:true});f.nodes.activationPassword.value='existing-test-password';await f.submit();assert.match(f.nodes.activationStatus.textContent,/não concluída/);assert.equal(f.nodes.activationPassword.value,'');assert.equal(f.nodes.activationReturn.classList.contains('hidden'),true);
+});
+
+test('access directory distinguishes temporary activation from a suspension and keeps reset scoped',()=>{
+ const sample=[
+  {role:'diretoria',email:'qa-director@example.invalid',active:false,direct_activation:'pending',work_profile:{first_name:'Inês',department:'Logística'},companies:['shopping_prohospital'],pilot_modules:['ideias','precos']},
+  {role:'gestor',email:'qa-manager@example.invalid',active:false,direct_activation:'completed',companies:['distribuidora_prohospital'],pilot_modules:['ideias']},
+  {role:'leitura',email:'qa-shared@example.invalid',active:true,direct_activation:null,companies:['shopping_prohospital'],pilot_modules:['ideias']},
+  {role:'leitura',email:'qa-excluded@example.invalid',active:false,excluded_at:'2026-12-07',direct_activation:'pending',companies:[],pilot_modules:['ideias']}
+ ];
+ assert.deepEqual(sample.map(accessState),['pending','paused','active','excluded']);
+ assert.equal(Boolean(canResetDirect(sample[0])),true);
+ assert.equal(sample.slice(1).some(canResetDirect),false);
+ assert.deepEqual(filterAccessUsers(sample,{query:'ines',company:'shopping_prohospital',state:'pending',role:'diretoria'}),[sample[0]]);
+ assert.deepEqual(filterAccessUsers(sample,{query:'logistica',company:'distribuidora_prohospital'}),[]);
+ assert.match(adminFrame(),/data-admin-direct[\s\S]*Convites por link/);
 });

@@ -433,18 +433,34 @@ async function mountTeamIdeas(host,actor,scope){
  }
  const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
- root.innerHTML='<header class="ideas-header"><div><h1>Central de Ideias</h1><p>'+(canReview?'Consulte protocolos e responda aos autores.':'Envie e acompanhe suas ideias.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app de ideias</a></header><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="Protocolo"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
+ let mountIdeaWorkflow,ideaAttachments;
+ try{
+  [{mountIdeaWorkflow},{ideaAttachments}]=await Promise.all([import('./ideas-workflow.mjs'),import('./ideas-attachments.mjs')]);
+ }catch{
+  if(root.isConnected&&user?.id===actor)root.textContent='A Central de Ideias não carregou. Verifique a conexão e reabra a página.';
+  return;
+ }
+ if(!root.isConnected||user?.id!==actor)return;
+ root.innerHTML='<header class="ideas-header"><div><span class="ideas-eyebrow">CIP 360 · Colaboração</span><h1>Central de Ideias</h1><p>'+(canReview?'Acompanhe a fila, as decisões e o avanço de cada ideia nas operações autorizadas.':'Envie e acompanhe suas ideias.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app do colaborador</a></header><nav class="ideas-workbench-nav" aria-label="Atalhos por etapa" data-ideas-quick></nav><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="Protocolo"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
  const active=()=>root.isConnected&&user?.id===actor;
  const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
- const next={recebida:'em_analise',em_analise:'validada',validada:'implantada'};
  const filterCompany=root.querySelector('[data-company]'),month=root.querySelector('[data-month]'),stage=root.querySelector('[data-stage]');
  filterCompany.add(new Option('Todas as autorizadas',''));
  for(const option of company.options)filterCompany.add(new Option(option.text,option.value));
  stage.add(new Option('Todos os status',''));
  for(const [id,label] of Object.entries(labels))stage.add(new Option(label,id));
+ const quick=root.querySelector('[data-ideas-quick]');
+ for(const [key,label] of [['','Todas'],...Object.entries(labels)]){
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.dataset.ideaStageShortcut=key;button.setAttribute('aria-pressed',String(!key));
+  button.addEventListener('click',()=>{stage.value=key;stage.dispatchEvent(new Event('change'));});
+  quick.append(button);
+ }
+ const syncQuick=()=>{for(const button of quick.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.ideaStageShortcut===stage.value));};
+ stage.addEventListener('change',syncQuick);
  const protocol=new URLSearchParams(location.search).get('ideia');
  const protocolFilter=root.querySelector('[data-protocol]');
  if(/^IdeiaProh-[0-9]{3}-[0-9]{8}$/.test(protocol||''))protocolFilter.value=protocol;
@@ -538,72 +554,8 @@ async function mountTeamIdeas(host,actor,scope){
    const operation=Array.from(filterCompany.options).find(option=>option.value===item.company)?.text||item.company;
    entry.append(el('p',item.category+' · '+operation+' · '+dateText(item.created_at)));
    entry.append(el('p','Relevância: '+(relevance[item.relevance]||'A avaliar')));
-   const timeline=el('details',''), events=el('ol','');
-   timeline.append(el('summary','Histórico e devolutivas'),events);entry.append(timeline);
-   timeline.addEventListener('toggle',async()=>{
-    if(!timeline.open)return;
-    events.replaceChildren(el('li','Recebida · '+dateText(item.created_at)));
-    const result=await supabase.from('cip_idea_events').select('kind,message,created_at').eq('idea_id',item.id).order('id');
-    if(result.error){events.append(el('li','Histórico indisponível.'));return;}
-    for(const ev of result.data)events.append(el('li',dateText(ev.created_at)+' · '+({etapa:'Etapa',resposta:'Resposta da gestão',agradecimento:'Agradecimento',relevancia:'Relevância'}[ev.kind])+' · '+(labels[ev.message]||relevance[ev.message]||ev.message)));
-   });
-   if(canReview){
-    const triage=el('details',''),entries=el('ol','');
-    triage.append(el('summary','Análise interna e encaminhamentos'),entries);
-    entry.append(triage);
-    const kinds={analise:'Análise',sugestao:'Sugestão',evolucao:'Evolução da ideia',parecer:'Parecer',triagem:'Triagem e encaminhamento'};
-    const priorities={baixa:'Baixa',normal:'Normal',alta:'Alta',urgente:'Urgente'};
-    triage.addEventListener('toggle',async()=>{
-     if(!triage.open)return;
-     entries.replaceChildren(el('li','Carregando histórico…'));
-     const result=await supabase.from('cip_idea_triage_events').select('kind,note,priority,category,assignee,created_at').eq('idea_id',item.id).order('id');
-     if(!triage.open||!active())return;
-     entries.replaceChildren();
-     if(result.error){entries.append(el('li','Histórico indisponível.'));return;}
-     if(!result.data.length){entries.append(el('li','Sem registros internos.'));return;}
-     for(const event of result.data){
-      const metadata=[event.category,priorities[event.priority],event.assignee?'Encaminhada no CIP':null].filter(Boolean);
-      const row=el('li','');
-      row.append(el('strong',kinds[event.kind]+' · '+dateText(event.created_at)),el('p',event.note));
-      if(metadata.length)row.append(el('small',metadata.join(' · ')));
-      entries.append(row);
-     }
-    });
-    if(profile?.role==='superadm'){
-     const review=el('form','');
-     review.innerHTML='<label>Tipo de registro <select name="kind"></select></label><label>Registro interno <textarea name="note" minlength="2" maxlength="4000" required></textarea></label><fieldset hidden><legend>Triagem</legend><label>Prioridade <select name="priority"></select></label><label>Categoria <input name="category" maxlength="100"></label><label>Diretor ou gestor responsável <select name="assignee"><option value="">Sem responsável por enquanto</option></select></label></fieldset><button type="submit" class="btn">Salvar no histórico</button><p role="status"></p>';
-     const fields=review.elements;
-     const kind=fields.namedItem('kind'),priority=fields.namedItem('priority'),assignee=fields.namedItem('assignee');
-     const category=fields.namedItem('category'),fieldset=review.querySelector('fieldset');
-     const feedback=review.querySelector('[role=status]');
-     for(const [key,label] of Object.entries(kinds))kind.add(new Option(label,key));
-     for(const [key,label] of Object.entries(priorities))priority.add(new Option(label,key,key==='normal',key==='normal'));
-     kind.addEventListener('change',async()=>{
-      const routing=kind.value==='triagem';
-      fieldset.hidden=!routing;category.required=routing;
-      if(!routing||assignee.options.length>1)return;
-      const result=await supabase.rpc('cip_idea_triage_people',{p_id:item.id});
-      if(result.error){feedback.textContent='Não foi possível consultar responsáveis.';return;}
-      assignee.replaceChildren(new Option('Sem responsável por enquanto',''));
-      for(const person of result.data)assignee.add(new Option(person.label,person.user_id));
-     });
-     review.addEventListener('submit',async event=>{
-      event.preventDefault();
-      const submit=review.querySelector('button');submit.disabled=true;
-      const routing=kind.value==='triagem';
-      try{
-       const result=await supabase.rpc('cip_idea_triage_record',{p_id:item.id,p_kind:kind.value,
-        p_note:fields.namedItem('note').value,p_priority:routing?priority.value:null,
-        p_category:routing?category.value:null,p_assignee:routing?assignee.value||null:null});
-       if(result.error)throw result.error;
-       status.textContent='Registro interno salvo.';
-       await draw();
-      }catch{feedback.textContent='Não foi possível registrar. Confira os dados.';}
-      finally{submit.disabled=false;}
-     });
-     triage.append(review);
-    }
-   }
+   entry.append(mountIdeaWorkflow({db:supabase,item,active,onChange:draw,
+    onSaved:message=>{status.textContent=message;}}));
    if(canReview&&item.author!==actor){
     const reply=el('textarea','');reply.maxLength=1000;reply.placeholder='Escreva uma devolutiva';reply.setAttribute('aria-label','Devolutiva ao colaborador');
     const score=el('select','');score.setAttribute('aria-label','Relevância da ideia');score.add(new Option('Escolher relevância',''));
@@ -625,34 +577,7 @@ async function mountTeamIdeas(host,actor,scope){
     entry.append(response);
    }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
-   const attachment=el('button','Consultar anexo');attachment.type='button';attachment.className='btn secondary';entry.append(attachment);
-   attachment.addEventListener('click',async()=>{
-    attachment.disabled=true;
-    try{
-     const bucket=supabase.storage.from('cip-idea-files');
-     const {data:files,error}=await bucket.list(item.id,{limit:5});
-     if(!active())return;
-     if(error||!files?.length){status.textContent=error?'Não foi possível consultar o anexo.':'Esta contribuição não tem anexo.';return;}
-     for(const file of files){
-      if(!/^(jpg|png|webp|pdf|docx|mp3|m4a|ogg|wav|webm)$/.test(file.name))continue;
-      const result=await bucket.createSignedUrl(item.id+'/'+file.name,60,{download:'ideia-'+item.id+'.'+file.name});
-      if(!active())return;
-      if(!result.error){const link=el('a','Baixar '+file.name.toUpperCase());link.href=result.data.signedUrl;link.rel='noopener';entry.append(link);}
-     }
-    }finally{attachment.disabled=false;}
-   });
-   if(item.author!==actor&&next[item.stage]&&['gestor','diretoria','superadm'].includes(profile?.role)){
-    const review=el('form',''),target=next[item.stage],impact=document.createElement('input'),button=el('button',({em_analise:'Iniciar análise',validada:'Aprovar ideia',implantada:'Registrar implantação'})[target]);
-    if(target!=='em_analise'){impact.required=true;impact.minLength=10;impact.maxLength=500;impact.setAttribute('aria-label','Impacto ou evidência da decisão');impact.placeholder='Impacto ou evidência da decisão';review.append(impact);}
-    button.className='btn';review.className='ideas-stage-form';review.append(button);entry.append(review);
-    review.addEventListener('submit',async event=>{
-     event.preventDefault();button.disabled=true;
-     const result=await supabase.rpc('cip_idea_review',{p_id:item.id,p_stage:target,p_impact:impact.value});
-     if(!active())return;
-     button.disabled=false;status.textContent=result.error?'A revisão exige acesso de gestor da operação e uma etapa válida.':'Revisão registrada.';
-     if(!result.error)void draw();
-    });
-   }
+   entry.append(ideaAttachments({db:supabase,ideaId:item.id,active}));
    list.append(entry);
   }
   const pagination=el('nav','');pagination.className='ideas-pages';pagination.setAttribute('aria-label','Paginação');
@@ -663,7 +588,7 @@ async function mountTeamIdeas(host,actor,scope){
   if((result.count??0)>pageSize)list.append(pagination);
  }
  root.querySelector('[data-ideas-clear]').addEventListener('click',()=>{
-  for(const filter of [filterCompany,month,stage,protocolFilter])filter.value='';
+  for(const filter of [filterCompany,month,stage,protocolFilter])filter.value='';syncQuick();
   authorFilter=null;authorChip.hidden=true;page=0;void draw();
  });
  for(const filter of [filterCompany,month,stage,protocolFilter])filter.addEventListener('change',()=>{page=0;void draw();});

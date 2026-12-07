@@ -1,3 +1,4 @@
+import {mountIdeasShell} from './ideas-shell.mjs';
 import {createClient} from './supabase-js-2.57.0.mjs';
 const db=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable_m11Lb0v2t5Cp-BrooNWE6g_np421eYS',{auth:{storageKey:'cip-ideas-session-v1',detectSessionInUrl:false}});
 const login=document.querySelector('#login'), idea=document.querySelector('#idea'), status=document.querySelector('#status'), logout=document.querySelector('#logout');
@@ -142,6 +143,10 @@ document.querySelector('#apply-template').addEventListener('click',()=>{
 idea.addEventListener('input',()=>{guide();saveDraft();});
 const search=document.querySelector('#history-search'), stage=document.querySelector('#history-stage'), historyCount=document.querySelector('#history-count');
 let historyRows=[];
+mountIdeasShell({root:document.querySelector('[data-ideas-main]'),form:idea,history});
+let closeIdeaAttachment=()=>{};
+let ideaComponents;
+const loadIdeaComponents=()=>ideaComponents??=Promise.all([import('./ideas-workflow.mjs'),import('./ideas-attachments.mjs')]).catch(error=>{ideaComponents=undefined;throw error;});
 const normalize=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 function renderHistory(){
  const list=history.querySelector('ul'),term=normalize(search.value.trim());
@@ -154,28 +159,21 @@ function renderHistory(){
   received.textContent='Recebida em '+new Date(row.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
   item.append(title,received,step);
   if(row.impact){const note=document.createElement('p');note.textContent='Devolutiva: '+row.impact;item.append(note);}
-  const details=document.createElement('details'),caption=document.createElement('summary'),events=document.createElement('ol');
-  caption.textContent='Linha do tempo e mensagens';details.append(caption,events);
-  details.addEventListener('toggle',async()=>{
-   if(!details.open)return;
-   events.textContent='Carregando…';
-   const result=await db.from('cip_idea_events').select('kind,message,created_at').eq('idea_id',row.id)
-    .in('kind',['etapa','resposta','agradecimento']).order('id');
-   if(!details.open||!item.isConnected)return;
-   events.replaceChildren();
-   const add=value=>{const line=document.createElement('li');line.textContent=value;events.append(line);};
-   const time=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
-   add('Recebida · '+time(row.created_at));
-   if(result.error){add('Não foi possível carregar as mensagens.');return;}
-   for(const event of result.data)add(time(event.created_at)+' · '+(event.kind==='etapa'?(labels[event.message]||event.message):'Mensagem da gestão: '+event.message));
-  });
-  item.append(protocol,details);list.append(item);
+  const currentActor=actor;
+  item.append(protocol);list.append(item);
+  void loadIdeaComponents().then(([{mountIdeaWorkflow},files])=>{
+   if(actor!==currentActor||!item.isConnected)return;
+   closeIdeaAttachment=files.closeIdeaAttachment;
+   const active=()=>actor===currentActor&&item.isConnected&&!history.hidden;
+   item.append(mountIdeaWorkflow({db,item:row,authorOnly:true,active,onChange:loadHistory,
+    onSaved:message=>{status.textContent=message;}}),files.ideaAttachments({db,ideaId:row.id,active}));
+  }).catch(()=>{if(actor===currentActor&&item.isConnected){const note=document.createElement('p');note.textContent='Conecte-se para abrir a linha do tempo e os arquivos.';item.append(note);}});
  }
 }
 search.addEventListener('input',renderHistory);stage.addEventListener('change',renderHistory);
 async function loadHistory(){
  const owner=actor;
- const {data,error}=await db.from('cip_team_ideas').select('id,protocol,title,stage,impact,created_at').eq('author',owner).order('created_at',{ascending:false}).limit(20);
+ const {data,error}=await db.from('cip_team_ideas').select('id,protocol,title,description,category,stage,impact,created_at').eq('author',owner).order('created_at',{ascending:false}).limit(20);
  if(owner!==actor)return;
  historyRows=data||[];renderHistory();
  if(error)historyCount.textContent='Histórico indisponível no momento.';
@@ -232,7 +230,7 @@ changePassword.addEventListener('submit',async event=>{
 });
 async function open(){
  const {data:{session}}=await db.auth.getSession();
- actor=session?.user.id??null;
+ const nextActor=session?.user.id??null;if(actor!==nextActor)closeIdeaAttachment();actor=nextActor;
  changePassword.hidden=true;login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
  const entries=Object.entries(operations);
