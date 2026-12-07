@@ -14,3 +14,58 @@ test('dedicated POS uses approved reseller pricing, measured quantities, cash, d
 test('POS fiado observes owner authorization/limit and posts a charge without payment',async()=>{const db=await fixture({artisan:true});try{const shop=async(a,v={})=>(await db.query('select me_art_shop($1,$2,$3::jsonb) d',[a,tenant,JSON.stringify(v)])).rows[0].d;const{m,p,recipe}=await seed(db);await mutate(db,'material_receive',{material_id:m,quantity:5,unit:'kg',total_cost:50,code:'A',expires_on:future});await mutate(db,'produce',{recipe_id:recipe,scale:2,actual_quantity:2,code:'P1',expires_on:future});const cu=(await shop('customer_save',{request_id:request(),name:'Cliente teste'})).id;await db.exec('reset role');await db.query('insert into customer_credit_accounts(tenant_id,customer_id,enabled,credit_limit) values($1,$2,true,20)',[tenant,cu]);await as(db,cashier);const pay={request_id:request(),profile:'retail',customer_id:cu,items:[{id:p,quantity:1}],method:'fiado',received:0,expected_total:40};await assert.rejects(shop('checkout',pay),/credit_limit_exceeded/);await db.exec('reset role');await db.query('update customer_credit_accounts set credit_limit=100 where customer_id=$1',[cu]);await as(db,cashier);const sale=await shop('checkout',pay);assert.ok(sale.id);assert.equal((await db.query('select count(*) n from payments_received')).rows[0].n,0);assert.equal((await db.query('select amount from customer_credit_entries')).rows[0].amount,'40.00');const receipt=(await db.query('select me_account($1,$2,$3::jsonb) d',['receipt',tenant,JSON.stringify({order_id:sale.id})])).rows[0].d;assert.equal(receipt.method,'fiado');assert.equal(receipt.received,0);}finally{await db.close()}});
 
 test('replenishment uses production targets, consumption, supplier lead time and dated purchase reviews',async()=>{const db=await fixture({artisan:true});try{const{m,p,recipe}=await seed(db);const today=(await call(db,'state')).today;await mutate(db,'goal_save',{product_id:p,from:today,to:today,production_target:5},true);let plan=await call(db,'planning',{days:7});assert.equal(plan.products.find(x=>x.id===p).quantity,5);assert.equal(plan.materials.find(x=>x.id===m).purchase,6);await mutate(db,'material_receive',{material_id:m,quantity:4,unit:'kg',total_cost:40,code:'A',expires_on:future});await mutate(db,'produce',{recipe_id:recipe,scale:1,actual_quantity:1,code:'P1',expires_on:future});plan=await call(db,'planning',{days:7});assert.equal(plan.products.find(x=>x.id===p).quantity,4);await mutate(db,'supply_save',{material_id:m,lead_days:2,review_days:7,alert_percent:5,next_review:today},true);const perf=await call(db,'performance',{},true);assert.equal(perf.costs[0].dailyUsage,1/30);assert.equal(perf.costs[0].reorder,true);assert.equal(perf.costs[0].leadDays,2);}finally{await db.close()}});
+
+async function installRecipeQuality(db){
+ await db.exec('reset role');
+ const {readFile}=await import('node:fs/promises');
+ await db.exec(await readFile(new URL('../supabase/migrations/20261207132000_artisan_recipe_quality.sql',import.meta.url),'utf8'));
+ await as(db,owner);
+}
+test('recipe clone is independent, explicit, repeatable, scoped, and cannot replace an existing or stale recipe',async()=>{
+ const db=await fixture({artisan:true});try{
+  await installRecipeQuality(db);const {m,p,recipe}=await seed(db);
+  const newProduct=async name=>(await mutate(db,'product_save',{name,unit:'kg',family:'artisan',price:40,active:true})).id;
+  const dest=await newProduct('Destino'),remaining=await newProduct('Outro destino');
+  const payload={recipe_intent:'clone',source_recipe_id:recipe,source_recipe_revision:1,product_id:dest,yield:1.25,labor_cost:3,overhead_cost:2,instructions:'Cópia com ajuste',components:[{id:m,kind:'material',quantity:750,unit:'g'}],request_id:request()};
+  const clone=await call(db,'recipe_save',payload);
+  assert.notEqual(clone.id,recipe);assert.equal((await call(db,'recipe_save',payload)).id,clone.id);
+  let state=await call(db,'state');
+  assert.equal(state.recipes.find(x=>x.id===recipe).revision,1);
+  assert.equal(state.recipes.find(x=>x.id===recipe).components[0].quantity,1);
+  assert.equal(state.recipes.find(x=>x.id===clone.id).yield_quantity,1.25);
+  assert.equal(state.recipes.find(x=>x.id===clone.id).components[0].quantity,.75);
+  await assert.rejects(mutate(db,'recipe_save',{...payload,product_id:p}),/recipe_already_exists/);
+  await assert.rejects(mutate(db,'recipe_save',{...payload}),/recipe_already_exists/);
+  await assert.rejects(mutate(db,'recipe_save',{...payload,recipe_intent:'create'}),/recipe_already_exists/);
+  await assert.rejects(mutate(db,'recipe_save',{...payload,product_id:remaining,source_recipe_id:id(498)}),/clone_source_changed/);
+  await assert.rejects(mutate(db,'recipe_save',{...payload,recipe_intent:'edit',expected_recipe_revision:3}),/recipe_changed/);
+  await mutate(db,'recipe_save',{...payload,product_id:p,recipe_intent:'edit',expected_recipe_revision:1});
+  await assert.rejects(mutate(db,'recipe_save',{...payload,product_id:remaining}),/clone_source_changed/);
+  await assert.rejects(mutate(db,'produce',{recipe_id:recipe,expected_recipe_revision:1,scale:1,actual_quantity:1,code:'STALE'}),/recipe_changed/);
+  await as(db,cashier);await assert.rejects(call(db,'state'),/forbidden/);
+ }finally{await db.close()}
+});
+
+test('quality badge belongs to a lot, requires prior method validation, and is invalidated by revisions and blocked lots',async()=>{
+ const db=await fixture({artisan:true});try{
+  await installRecipeQuality(db);const {m,p,recipe}=await seed(db);
+  await mutate(db,'material_receive',{material_id:m,quantity:5,unit:'kg',total_cost:50,code:'A',expires_on:future});
+  const b=await mutate(db,'produce',{recipe_id:recipe,expected_recipe_revision:1,scale:1,actual_quantity:.8,code:'S1',expires_on:future});
+  const badge=async()=>(await call(db,'state')).batchQuality[b.id];
+  assert.equal((await badge()).status,'pending');
+  const config={product_id:p,name:'Controle interno',instructions:'Critérios de bancada definidos pelo responsável',criteria:[{label:'Documento conferido',type:'check'}]};
+  const method=(await mutate(db,'method_save',config,true)).id;
+  const check=async(revision,value)=>mutate(db,'quality_check',{batch_id:b.id,method_id:method,revision,measurements:[value],note:'Inspeção local registrada pelo responsável'},true);
+  await check(1,true);assert.equal((await badge()).status,'method_pending');
+  await mutate(db,'method_validate',{method_id:method,revision:1,note:'Procedimento interno devidamente conferido'},true);
+  assert.equal((await badge()).status,'method_pending');
+  const q=await check(1,true);const good=await badge();assert.equal(good.status,'verified');assert.equal(good.inspection_id,q.id);assert.equal(good.lot_code,'S1');
+  assert.equal((await call(db,'performance',{from:'2020-01-01',to:'2020-01-02'},true)).checks.length,0);
+  assert.equal((await badge()).status,'verified');
+  await mutate(db,'method_save',{...config,instructions:'Procedimento interno com revisão nova'},true);
+  assert.equal((await badge()).status,'reinspect');
+  await mutate(db,'method_validate',{method_id:method,revision:2,note:'Procedimento interno revisado e conferido'},true);
+  await check(2,false);assert.equal((await badge()).status,'blocked');assert.equal((await call(db,'state')).productLots[0].blocked,true);
+  await check(2,true);assert.equal((await badge()).status,'blocked');
+ }finally{await db.close()}
+});
