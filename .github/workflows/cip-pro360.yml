@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           node apps/cip-pro-360/release-check.test.mjs
           node --test apps/cip-pro-360/pwa.test.mjs apps/cip-pro-360/navigation.test.mjs
-          node --test apps/cip-pro-360/ideas-attachments.test.mjs apps/cip-pro-360/ideas-workflow.test.mjs apps/cip-pro-360/ideas-intelligence.test.mjs apps/cip-pro-360/idea-alerts.test.mjs
+          node --test apps/cip-pro-360/ideas-attachments.test.mjs apps/cip-pro-360/ideas-workflow.test.mjs apps/cip-pro-360/ideas-intelligence.test.mjs apps/cip-pro-360/idea-alerts.test.mjs apps/cip-pro-360/muse.test.mjs
           node --check apps/cip-pro-360/ideas-shell.mjs
           node --check apps/cip-pro-360/navigation-ui.mjs
           node --check apps/cip-pro-360/tower-engine.mjs
@@ -216,4 +216,5 @@ jobs:
         run: |
           set -euo pipefail
           node apps/cip-pro-360/release-check.mjs smoke release "$GITHUB_SHA"
+
 
