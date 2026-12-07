@@ -43,3 +43,6 @@ test('authenticated synthetic probe never claims idea jobs or sends Telegram',as
  const response=await worker(new Request('https://test.invalid',{method:'POST',headers:{'x-cip-idea-alert-worker':secret,'x-cip-idea-alert-probe':'synthetic-muse'}}));
  assert.deepEqual(await response.json(),{provider:'muse',synthetic_brief:true,provider_status:200});
 });
+
+
+import '../../supabase/functions/cip-doquita-muse-setup/handler.test.mjs';

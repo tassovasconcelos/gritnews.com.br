@@ -86,7 +86,7 @@ export async function makeIdeaBrief(info,cfg,fetcher,onStatus=()=>{},provider={}
  }catch{return null;}
 }
 
-export function createIdeaAlertHandler({db,secret,authorize,museKey,fetcher=fetch}){
+export function createIdeaAlertHandler({db,secret,authorize,museKey,loadMuseKey,fetcher=fetch}){
  return async req=>{
   if(req.method!=='POST')return reply(405,{error:'method_not_allowed'});
   const supplied=req.headers.get('x-cip-idea-alert-worker')||'';
@@ -97,8 +97,10 @@ export function createIdeaAlertHandler({db,secret,authorize,museKey,fetcher=fetc
   }
   if(!ok)return reply(401,{error:'unauthorized'});
   try{
+   let keyPromise;
+   const getKey=()=>keyPromise??=Promise.resolve().then(()=>loadMuseKey?loadMuseKey():museKey);
    if(req.headers.get('x-cip-idea-alert-probe')==='synthetic-muse'){
-    const result=await callMuse({key:museKey,fetcher,system:'Resuma a proposta em uma frase, até 100 caracteres. Não invente informações.',input:'Ideia fictícia: organizar caixas por tipo para reduzir o tempo de procura de material.'});
+    const result=await callMuse({key:await getKey(),fetcher,system:'Resuma a proposta em uma frase, até 100 caracteres. Não invente informações.',input:'Ideia fictícia: organizar caixas por tipo para reduzir o tempo de procura de material.'});
     return reply(200,{provider:'muse',synthetic_brief:result.ok,provider_status:result.status??result.reason});
    }
    const config=await db.rpc('cip_bot_config_read');
@@ -126,7 +128,7 @@ export function createIdeaAlertHandler({db,secret,authorize,museKey,fetcher=fetc
     else {let attempted=false;try{
      if(grant.data.kind==='new'&&typeof grant.data.brief_source==='string'){
       const engine=await getEngine();
-      const brief=await makeIdeaBrief(grant.data,config.data,fetcher,undefined,{engine,key:museKey});
+      const brief=await makeIdeaBrief(grant.data,config.data,fetcher,undefined,{engine,key:engine==='muse'?await getKey():undefined});
       const current=await db.rpc('cip_idea_brief_delivery_check',{...args,p_revision:grant.data.brief_revision});
       if(current.error||current.data!==true)throw new Error('idea_no_longer_authorized');
       if(brief)message.text+='\n\n'+(engine==='muse'?'Resumo automático · Muse':'Resumo automático')+': '+brief;
@@ -178,6 +180,7 @@ export function createIdeaAlertHandler({db,secret,authorize,museKey,fetcher=fetc
   }catch{return reply(503,{error:'worker_unavailable'});}
  };
 }
+
 
 
 

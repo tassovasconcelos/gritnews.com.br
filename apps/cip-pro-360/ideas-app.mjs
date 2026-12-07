@@ -1,6 +1,8 @@
+import {mountMuseSetup} from './muse-setup.mjs';
 import {mountIdeasShell} from './ideas-shell.mjs';
 import {createClient} from './supabase-js-2.57.0.mjs';
 const db=createClient('https://pcrwtoddavpvkaxwtstc.supabase.co','sb_publishable_m11Lb0v2t5Cp-BrooNWE6g_np421eYS',{auth:{storageKey:'cip-ideas-session-v1',detectSessionInUrl:false}});
+const museSetup=mountMuseSetup(db);
 const login=document.querySelector('#login'), idea=document.querySelector('#idea'), status=document.querySelector('#status'), logout=document.querySelector('#logout');
 const operations={shopping_prohospital:'Varejo · Shopping Prohospital',distribuidora_prohospital:'Atacado · Distribuidora Prohospital'};
 const formats={'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm','image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'};
@@ -146,6 +148,7 @@ let historyRows=[];
 const management=document.querySelector('#idea-management'),managementTab=document.querySelector('#management-tab');
 let managementRole=null,managementEpoch=0,managementMounted=false,accessibleOperations=[];
 function resetManagement(){
+ museSetup.reset();
  managementEpoch++;managementRole=null;managementMounted=false;accessibleOperations=[];
  managementTab.hidden=true;management.hidden=true;management.replaceChildren();
 }
@@ -284,6 +287,8 @@ async function open(){
  accessibleOperations=entries.filter((_,i)=>responses[i].data===true).map(([id])=>id);
  managementRole=!group.error&&['superadm','diretoria','gestor'].includes(group.data)?group.data:null;
  managementTab.hidden=!managementRole;
+ if(managementRole==='superadm')void museSetup.load({direct:new URLSearchParams(location.search).get('config')==='muse',
+  current:()=>actor===expected&&epoch===managementEpoch});
  const select=idea.elements.namedItem('company');
  select.replaceChildren(...entries.filter((_,i)=>responses[i].data===true).map(([id,name])=>new Option(name,id)));
  idea.hidden=!select.options.length;
@@ -355,4 +360,5 @@ idea.addEventListener('submit',async e=>{
 });
 db.auth.onAuthStateChange?.((event,session)=>{if(event==='SIGNED_OUT'&&actor)resetManagement();});
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
+
 
