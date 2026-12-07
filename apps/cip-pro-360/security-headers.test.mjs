@@ -54,3 +54,13 @@ test('credential links never send referrers and sensitive pages forbid inline sc
  assert.match(sensitive,/script-src 'self';/);assert.match(sensitive,/base-uri 'none'/);
  for(const page of ['ativar.html','recuperar.html'])assert.doesNotMatch(read(page),/<script(?![^>]*src=)[^>]*>|\son[a-z]+=/i);
 });
+
+
+test('the standalone Ideas page disables caching, embedding and native credential forms',()=>{
+ const ideas=htaccess.split('\n').slice(htaccess.split('\n').findIndex(line=>line.includes('ideias'))).join('\n').split('</FilesMatch>')[0];
+ assert.match(ideas,/Cache-Control "no-store"/);
+ assert.match(ideas,/script-src 'self';/);
+ assert.match(ideas,/form-action 'none'/);
+ assert.match(ideas,/frame-ancestors 'none'/);
+});
+import './ideas-session.test.mjs';
