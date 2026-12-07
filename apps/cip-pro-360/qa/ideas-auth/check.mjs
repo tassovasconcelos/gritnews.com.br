@@ -73,14 +73,14 @@ try{
  });
  await page.goto(origin+'/qa');
  const card=page.locator('#cipAdminUsers article').filter({hasText:email});
- await card.getByRole('button',{name:'Editar usuário',exact:true}).click();
+ await card.getByRole('button',{name:'Editar perfil e acesso',exact:true}).click();
  const name=page.getByLabel('Nome',{exact:true});assert.equal(await name.inputValue(),'Pessoa editada');
  assert.equal(await name.evaluate(e=>document.activeElement===e),true);
  await name.fill('Nome pelo painel');await page.getByRole('button',{name:'Salvar alterações'}).click();
  await card.getByText('Nome pelo painel Teste').waitFor();await page.reload();
- await card.getByText('Nome pelo painel Teste').waitFor();await card.getByRole('button',{name:'Editar usuário',exact:true}).click();
+ await card.getByText('Nome pelo painel Teste').waitFor();await card.getByRole('button',{name:'Editar perfil e acesso',exact:true}).click();
  page.once('dialog',d=>d.accept());
- await page.locator('#cipAdminEditor').getByRole('button',{name:'Gerar novo acesso'}).click();
+ await page.locator('#cipAdminEditor').getByRole('button',{name:'Reemitir acesso'}).click();
  const details=page.locator('[data-direct-details]');await details.waitFor();
  assert.ok((await details.inputValue()).includes('/recuperar.html#'),'recovery link displayed only to admin');
  console.log('PASS browser edit, field focus, save, reload and generation of private recovery link');
