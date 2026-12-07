@@ -11,7 +11,7 @@ const submitIdea=idea.querySelector('button[type=submit]');
 const attachment=document.querySelector('#attachment'), fileName=document.querySelector('#file-name');
 const receipt=document.querySelector('#receipt'), receiptId=document.querySelector('#receipt-id'), copyProtocol=document.querySelector('#copy-protocol');
 let lastProtocol=null;
-let recorder=null, recording=null, previewUrl=null, recordingTimer=null, voiceBusy=false;
+let recorder=null, recordingStream=null, recording=null, previewUrl=null, recordingTimer=null, voiceBusy=false;
 function clearRecording(){
  recording=null;
  if(previewUrl)URL.revokeObjectURL(previewUrl);
@@ -21,21 +21,24 @@ function clearRecording(){
 clearVoice.addEventListener('click',clearRecording);
 stopVoice.addEventListener('click',()=>{if(recorder?.state==='recording')recorder.stop();});
 startVoice.addEventListener('click',async()=>{
- if(submitIdea.disabled)return;
+ if(submitIdea.disabled||idea.hidden||!actor)return;
+ const stillCurrent=currentAccess();
  if(voiceBusy||!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){voiceStatus.textContent='Use o campo Anexo para enviar um áudio gravado no celular.';return;}
  voiceBusy=true; field('file').disabled=true; startVoice.disabled=true;submitIdea.disabled=true;logout.disabled=true;
  let stream;
- const unlock=()=>{clearTimeout(recordingTimer);field('file').disabled=false;stream?.getTracks().forEach(track=>track.stop());recorder=null;stopVoice.hidden=true;startVoice.hidden=false;voiceBusy=false;startVoice.disabled=false;submitIdea.disabled=false;logout.disabled=false;};
+ const unlock=()=>{clearTimeout(recordingTimer);field('file').disabled=false;stream?.getTracks().forEach(track=>track.stop());recordingStream=null;recorder=null;stopVoice.hidden=true;startVoice.hidden=false;voiceBusy=false;startVoice.disabled=false;submitIdea.disabled=false;logout.disabled=false;};
  try{
   stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   if(!stillCurrent()){stream.getTracks().forEach(track=>track.stop());return;}
+   recordingStream=stream;
   const supported=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
   const chunks=[];
   const capture=supported?new MediaRecorder(stream,{mimeType:supported}):new MediaRecorder(stream);
   recorder=capture;
   capture.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data);});
-  capture.addEventListener('error',()=>{voiceStatus.textContent='A gravação foi interrompida. Tente novamente.';unlock();},{once:true});
+  capture.addEventListener('error',()=>{if(!stillCurrent())return;voiceStatus.textContent='A gravação foi interrompida. Tente novamente.';unlock();},{once:true});
   capture.addEventListener('stop',()=>{
-   if(recorder!==capture)return;
+   if(recorder!==capture||!stillCurrent())return;
    const mime=(capture.mimeType||chunks[0]?.type||'').split(';')[0];
    const blob=new Blob(chunks,{type:mime});
    unlock();
@@ -48,7 +51,7 @@ startVoice.addEventListener('click',async()=>{
   capture.start();startVoice.hidden=true;stopVoice.hidden=false;
   voiceStatus.textContent='Gravando. Toque em Parar quando terminar.';
   recordingTimer=setTimeout(()=>{if(capture.state==='recording')capture.stop();},180000);
- }catch{unlock();voiceStatus.textContent='Não foi possível acessar o microfone. Confira a permissão ou use Anexo.';}
+ }catch{if(!stillCurrent()){stream?.getTracks().forEach(track=>track.stop());return;}unlock();voiceStatus.textContent='Não foi possível acessar o microfone. Confira a permissão ou use Anexo.';}
 });
 let pending=null, pendingDetails=null, actor=null, installPrompt=null;
 const install=document.querySelector('#install'), help=document.querySelector('#install-help'), history=document.querySelector('#history');
@@ -191,9 +194,10 @@ function renderHistory(){
 }
 search.addEventListener('input',renderHistory);stage.addEventListener('change',renderHistory);
 async function loadHistory(){
- const owner=actor;
+ const stillCurrent=currentAccess();
+ const owner=actor;if(!owner||history.hidden)return;
  const {data,error}=await db.from('cip_team_ideas').select('id,protocol,title,description,category,stage,impact,created_at').eq('author',owner).order('created_at',{ascending:false}).limit(20);
- if(owner!==actor)return;
+ if(!stillCurrent()||history.hidden)return;
  historyRows=data||[];renderHistory();
  if(error)historyCount.textContent='Histórico indisponível no momento.';
 }
@@ -232,20 +236,40 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catc
 
 const changePassword=document.querySelector('#change-password');
 const renewSession=document.querySelector('#renew-ideas-session');
+let renewingActor=null;
+function currentAccess(){
+ const owner=actor,epoch=managementEpoch;
+ return ()=>!!owner&&actor===owner&&managementEpoch===epoch;
+}
+// Synchronous, no Supabase calls: auth events may arrive while its internal lock is held.
+function clearPrivateSession({preserve=false,message='Entre com sua conta do CIP.'}={}){
+ if(!preserve)clearDraft();
+ actor=null;resetManagement();closeIdeaAttachment();
+ const capture=recorder,stream=recordingStream;
+ recorder=null;recordingStream=null;clearTimeout(recordingTimer);voiceBusy=false;
+ stream?.getTracks().forEach(track=>track.stop());
+ if(capture&&capture.state!=='inactive'){try{capture.stop();}catch{}}
+ startVoice.hidden=false;startVoice.disabled=false;stopVoice.hidden=true;
+ submitIdea.disabled=false;field('file').disabled=false;logout.disabled=false;
+ clearRecording();clearAttachment();
+ idea.hidden=true;history.hidden=true;logout.hidden=true;renewSession.hidden=true;changePassword.hidden=true;
+ history.open=false;login.reset();changePassword.reset();
+ ideasResetForRenewal();ideaShell.sync();login.hidden=false;
+ status.textContent=message;
+}
 renewSession.addEventListener('click',async()=>{
  renewSession.disabled=true;
- saveDraft();
+ saveDraft();renewingActor=actor;
  try{
   const {error}=await db.auth.signOut({scope:'local'});
   if(error&&error.status!==401&&error.status!==403)throw error;
-  clearRecording();clearAttachment();ideasResetForRenewal();
-  await open();
-  if(!login.hidden){status.textContent='Entre com a mesma conta para recuperar seu texto nesta aba. Se havia um anexo, será preciso selecioná-lo novamente.';login.elements.namedItem('email').focus();}
+  clearPrivateSession({preserve:true,message:'Entre com a mesma conta para recuperar seu texto nesta aba. Se havia um anexo, será preciso selecioná-lo novamente.'});
+  login.elements.namedItem('email').focus();
  }catch{status.textContent='Não consegui renovar a sessão. Copie o seu texto antes de fechar a aba.';}
- finally{renewSession.disabled=false;}
+ finally{renewingActor=null;renewSession.disabled=false;}
 });
 function ideasResetForRenewal(){
- pending=null;pendingDetails=null;lastProtocol=null;receipt.hidden=true;receiptId.textContent='';
+ pending=null;pendingDetails=null;lastProtocol=null;receipt.hidden=true;receiptId.textContent='';document.querySelector('#receipt-date').textContent='';
  historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();history.hidden=true;updateSubmission();
 }
 changePassword.addEventListener('submit',async event=>{
@@ -254,31 +278,40 @@ changePassword.addEventListener('submit',async event=>{
  const password=String(values.get('password'));
  if(password!==values.get('confirmation')){status.textContent='As duas senhas precisam ser iguais.';return;}
  button.disabled=true;
+ const stillCurrent=currentAccess();
  try{
   const result=await db.functions.invoke('cip-admin',{body:{action:'complete_direct_password',password}});
+  if(!stillCurrent())return;
   if(result.error||result.data?.activated!==true){status.textContent='Não foi possível concluir a troca. Confira a senha ou entre novamente.';return;}
   form.reset();
   await db.auth.signOut({scope:'local'});
   await open();
   status.textContent='Senha atualizada. Entre com seu e-mail e a nova senha.';
- }catch{status.textContent='A conexão falhou. Tente novamente.';}
+ }catch{if(stillCurrent())status.textContent='A conexão falhou. Tente novamente.';}
  finally{button.disabled=false;}
 });
 async function open(){
+ const before=managementEpoch;
  const {data:{session}}=await db.auth.getSession();
- resetManagement();
- const nextActor=session?.user.id??null;if(actor!==nextActor)closeIdeaAttachment();actor=nextActor;
+ if(before!==managementEpoch)return;
+ const nextActor=session?.user.id??null;
+ if(actor&&actor!==nextActor)clearPrivateSession();
+ resetManagement();actor=nextActor;
+ const stillCurrent=currentAccess();
  renewSession.hidden=true;changePassword.hidden=true;login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
  const entries=Object.entries(operations);
  const pending=await db.rpc('cip_needs_initial_password');
+ if(!stillCurrent())return;
  if(pending.error){status.textContent='Não foi possível confirmar o primeiro acesso.';return;}
  if(pending.data===true){changePassword.hidden=false;status.textContent='Crie sua senha antes de acessar a Central de Ideias.';return;}
  const current=await db.rpc('cip_has_current_activation_session');
+ if(!stillCurrent())return;
  if(current.error||current.data!==true){
   status.textContent='A sessão não está mais válida. Entre novamente para continuar.';renewSession.hidden=false;return;
  }
  const permission=await db.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
+ if(!stillCurrent())return;
  if(permission.error||permission.data!==true){status.textContent='A Central de Ideias não está liberada para sua conta. Procure a administração do CIP.';return;}
  const expected=actor, epoch=managementEpoch;
  const [responses,group]=await Promise.all([Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company}))),
@@ -309,10 +342,11 @@ login.addEventListener('submit',async e=>{
   login.reset();await open();
  }finally{button.disabled=false;}
 });
-logout.addEventListener('click',async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)return;clearDraft();clearRecording();clearAttachment();lastProtocol=null;receipt.hidden=true;pending=null;pendingDetails=null;updateSubmission();historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();await open();});
+logout.addEventListener('click',async()=>{const owner=actor;const {error}=await db.auth.signOut({scope:'local'});if(!error&&actor===owner)clearPrivateSession();});
 idea.addEventListener('submit',async e=>{
  e.preventDefault();const button=submitIdea;
- if(voiceBusy)return;
+ if(voiceBusy||idea.hidden||!actor)return;
+ const stillCurrent=currentAccess();
  const {company,category,title,description}=Object.fromEntries(fields.map(name=>[name,field(name).value]));
  const attached=field('file').files[0];
  if(recording&&attached?.size){status.textContent='Envie a gravação ou o arquivo selecionado. Remova um deles para continuar.';return;}
@@ -327,6 +361,7 @@ idea.addEventListener('submit',async e=>{
  try{
   if(!pending){
    const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(hasFile?(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'):(description.trim().split('\n')[0].slice(0,80).trim().length>=5?description.trim().split('\n')[0].slice(0,80).trim():'Ideia da equipe')),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id,protocol,created_at').single();
+   if(!stillCurrent())return;
    if(error){
     saveDraft();
     if(['42501','PGRST301','PGRST303'].includes(error.code)){
@@ -340,11 +375,13 @@ idea.addEventListener('submit',async e=>{
   }
   if(!pendingDetails){
    const {data,error}=await db.from('cip_team_ideas').select('protocol,created_at').eq('id',pending).single();
+   if(!stillCurrent())return;
    if(error){status.textContent='Não foi possível recuperar o protocolo. Tente novamente.';return;}
    pendingDetails=data;
   }
   if(hasFile){
    const {error}=await db.storage.from('cip-idea-files').upload(pending+'/'+formats[file.type],file,{contentType:file.type});
+   if(!stillCurrent())return;
    if(error){button.textContent='Tentar anexar novamente';status.textContent='Ideia registrada. Protocolo '+pendingDetails.protocol+'. O anexo falhou. Você pode tentar novamente.';return;}
   }
   lastProtocol=pendingDetails.protocol;
@@ -356,9 +393,15 @@ idea.addEventListener('submit',async e=>{
   pending=null;pendingDetails=null;clearDraft();clearRecording();clearAttachment();idea.reset();
   field('company').value=companySelection;
   document.querySelector('#extra').open=false;updateSubmission();guide();void loadHistory();
- }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;field('file').disabled=false;}
+ }catch{if(stillCurrent()){saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}}finally{if(stillCurrent()){button.disabled=false;logout.disabled=false;field('file').disabled=false;}}
 });
-db.auth.onAuthStateChange?.((event,session)=>{if(event==='SIGNED_OUT'&&actor)resetManagement();});
+db.auth.onAuthStateChange?.((event,session)=>{
+ if(event==='SIGNED_OUT'){clearPrivateSession({preserve:!!actor&&renewingActor===actor});return;}
+ if(event==='SIGNED_IN'&&actor&&session?.user?.id&&session.user.id!==actor){
+  clearPrivateSession();
+  setTimeout(()=>{if(!actor)void open().catch(()=>{});},0);
+ }
+});
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
 
 
