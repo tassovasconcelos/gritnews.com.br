@@ -1,3 +1,4 @@
+import {callMuse, museTextAllowed, validMuseKey} from '../_shared/cip-muse.mjs';
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { MAX_BYTES, formats, schema, normalizeDraft, failureDraft, contentForSource, responseDraft } from "./analysis.mjs";
 
@@ -6,6 +7,7 @@ const url = Deno.env.get("SUPABASE_URL") || "";
 const publicKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const openai = Deno.env.get("OPENAI_API_KEY") || "";
+const museKey = Deno.env.get("CIP_MUSE_API_KEY") || "";
 const enabled = Deno.env.get("CIP_IDEA_AI_ENABLED") === "true";
 const flags = { auth: { persistSession: false, autoRefreshToken: false } };
 const headers = {
@@ -59,26 +61,46 @@ Deno.serve(async (request) => {
   if (!p || !uuid.test(p.ideaId) || p.consent!==true || typeof p.includeAttachments!=="boolean") {
     return answer({ error: "consent_required" }, 400);
   }
-  if (!enabled || !openai || !url || !serviceKey || !publicKey) return answer({ error: "processor_disabled" }, 503);
+  if (!url || !serviceKey || !publicKey) return answer({ error: "processor_disabled" }, 503);
   const caller = createClient(url, publicKey, { ...flags, global: { headers: { Authorization: authorization } } });
   const { data: auth, error: authError } = await caller.auth.getUser();
   if (authError || !auth?.user?.id) return answer({ error: "unauthorized" }, 401);
-  const { data: source, error: accessError } = await caller.rpc("cip_idea_ai_begin", { p_id: p.ideaId, p_include: p.includeAttachments });
+  const trusted = createClient(url, serviceKey, flags);
+  const selected=await trusted.rpc("cip_doquita_muse_active");
+  if (selected.error) return answer({error:"processor_disabled"},503);
+  const muse=selected.data===true;
+  if (muse ? !validMuseKey(museKey) : (!enabled || !openai)) return answer({ error: "processor_disabled" }, 503);
+  const { data: source, error: accessError } = await caller.rpc("cip_idea_ai_begin", { p_id: p.ideaId, p_include: p.includeAttachments && !muse });
   if (accessError || !source) return answer({ error: accessError?.message==="idea_ai_rate_limit"?"busy":"forbidden" }, accessError?.message==="idea_ai_rate_limit"?429:403);
 
-  const trusted = createClient(url, serviceKey, flags);
   const save = async (state: string, result: unknown) => {
     const { error } = await trusted.rpc("cip_idea_ai_finish", { p_request: source.id, p_state: state, p_result: result });
     if (error) throw new Error("cannot_save");
   };
   const keyHeader = { Authorization: "Bearer " + openai };
   const files: MediaSource[] = (source.files || []).filter((ext: string) => Object.hasOwn(formats, ext)).map((ext: FormatKey) => ({
-    tipo: ext, estado: p.includeAttachments ? "nao_lido" : "nao_solicitado",
+    tipo: ext, estado: muse ? "muse_somente_texto" : p.includeAttachments ? "nao_lido" : "nao_solicitado",
   }));
   const input: Record<string,unknown>[] = [contentForSource(source,p.includeAttachments?"anexos_autorizados":"somente_texto")];
   let final: Result;
   try {
     await save("em_analise",null);
+    if (muse) {
+      const material = contentForSource(source, 'somente_texto').text;
+      const description = String(source.description||'').trim();
+      if (!museTextAllowed(material) || description.length<15 || /^Encaminhado por anexo\.\s*$/i.test(description)) {
+        final=failureDraft(files, 'muse_text_unavailable');
+      } else {
+        const result=await callMuse({
+          key:museKey,input:material,schema,timeout:15000,
+          system:system+' Nesta integração você só recebe o texto. Não presuma que viu ou ouviu anexos.',
+        });
+        final=result.ok?normalizeDraft(result.value,files,false):failureDraft(files,result.reason);
+      }
+      final.result.provider='muse';
+      await save(final.state,final.result);
+      return answer({id:source.id,state:final.state,provider:'muse'});
+    }
     let bytesLeft=MAX_BYTES;
     if (p.includeAttachments) for (const [index, item] of files.entries()) {
       if (index>=2 || bytesLeft<=0) { item.estado="limite";continue; }
@@ -139,3 +161,4 @@ Deno.serve(async (request) => {
   catch{return answer({error:"save_unavailable"},503);}
   return answer({ id: source.id, state: final.state });
 });
+
