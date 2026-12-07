@@ -432,6 +432,8 @@ async function mountTeamIdeas(host,actor,scope){
   const style=document.createElement('link');style.rel='stylesheet';style.href='./ideas-dashboard.css';style.dataset.cipIdeasStyle='';document.head.append(style);
  }
  const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
+ const intelligence=canReview?import('./ideas-intelligence.mjs').catch(()=>null):Promise.resolve(null);
+ const alerts=canReview?import('./idea-alert-settings.mjs').catch(()=>null):Promise.resolve(null);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
  let mountIdeaWorkflow,ideaAttachments;
  try{
@@ -446,6 +448,21 @@ async function mountTeamIdeas(host,actor,scope){
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
  const active=()=>root.isConnected&&user?.id===actor;
+ if(canReview){
+  const panel=document.createElement('details'),label=document.createElement('summary');
+  panel.className='ideas-compose';label.textContent='Configurar meus avisos no Telegram';panel.append(label);
+  root.querySelector('.ideas-workbench-nav').after(panel);
+  panel.addEventListener('toggle',async()=>{
+   if(!panel.open||panel.dataset.mounted)return;
+   const mod=await alerts;
+   if(!active()||!panel.open||panel.dataset.mounted)return;
+   if(!mod){label.textContent='Avisos no Telegram · indisponível';return;}
+   panel.dataset.mounted='true';
+   const settings=document.createElement('div');
+   settings.innerHTML=mod.ideaAlertFrame();panel.append(settings);
+   mod.mountIdeaAlerts({db:supabase,host:settings.firstElementChild});
+  });
+ }
  const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
  const filterCompany=root.querySelector('[data-company]'),month=root.querySelector('[data-month]'),stage=root.querySelector('[data-stage]');
  filterCompany.add(new Option('Todas as autorizadas',''));
@@ -557,6 +574,10 @@ async function mountTeamIdeas(host,actor,scope){
    entry.append(mountIdeaWorkflow({db:supabase,item,active,onChange:draw,
     onSaved:message=>{status.textContent=message;}}));
    if(canReview&&item.author!==actor){
+    const doquita=document.createElement('div');entry.append(doquita);
+    void intelligence.then(mod=>{if(mod&&active()&&doquita.isConnected)doquita.replaceChildren(mod.mountIdeaIntelligence({
+      db:supabase,item,active:()=>active()&&doquita.isConnected,onSaved:message=>{status.textContent=message;}
+    }));});
     const reply=el('textarea','');reply.maxLength=1000;reply.placeholder='Escreva uma devolutiva';reply.setAttribute('aria-label','Devolutiva ao colaborador');
     const score=el('select','');score.setAttribute('aria-label','Relevância da ideia');score.add(new Option('Escolher relevância',''));
     for(const [id,label] of Object.entries(relevance))score.add(new Option(label,id));
@@ -578,6 +599,14 @@ async function mountTeamIdeas(host,actor,scope){
    }
    if(item.impact)entry.append(el('p','Impacto registrado: '+item.impact));
    entry.append(ideaAttachments({db:supabase,ideaId:item.id,active}));
+   if(profile?.role==='superadm'&&['validada','implantada'].includes(item.stage)){
+    const release=document.createElement('div');entry.append(release);
+    void alerts.then(mod=>{
+     if(!mod||!active()||!release.isConnected)return;
+     release.innerHTML=mod.ideaAlertReleaseFrame();
+     mod.mountIdeaAlertRelease({db:supabase,ideaId:item.id,host:release.firstElementChild});
+    });
+   }
    list.append(entry);
   }
   const pagination=el('nav','');pagination.className='ideas-pages';pagination.setAttribute('aria-label','Paginação');

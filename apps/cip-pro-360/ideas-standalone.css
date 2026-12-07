@@ -22,3 +22,5 @@
 .idea-shell .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.idea-shell audio{max-width:100%;display:block}
 @media(max-width:680px){.idea-shell{width:calc(100% - 24px)}.idea-hero{align-items:flex-start;flex-direction:column}.idea-workspace{grid-template-columns:1fr}.idea-main{border-radius:18px}.idea-guide{display:none}.idea-brand strong{font-size:.82rem}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+.idea-main .ideas-empty{background:#fbf6f9;border-style:dashed;color:#65515f}

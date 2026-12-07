@@ -28,7 +28,7 @@ let closeCurrent=()=>{};
 export const closeIdeaAttachment=()=>closeCurrent();
 export function ideaAttachments({db,ideaId,active=()=>true}){
  const panel=node('details');panel.className='idea-files';
- panel.append(node('summary','Arquivos da ideia'));
+ panel.append(node('summary','Arquivos enviados'));
  const message=node('p');message.setAttribute('role','status');
  const items=node('div');items.className='idea-files-items';panel.append(message,items);
  if(!validIdea(ideaId)){message.textContent='Arquivos indisponíveis.';return panel;}
@@ -44,12 +44,12 @@ export function ideaAttachments({db,ideaId,active=()=>true}){
    const files=visibleIdeaFiles(data);
    items.replaceChildren();
    for(const extension of files){
-    const label=node('button',formats[extension][0]);label.type='button';label.className='idea-file-action';
+    const label=node('button',formats[extension][2]==='audio'?'Ouvir '+formats[extension][0]:formats[extension][0]);label.type='button';label.className='idea-file-action';
     label.addEventListener('click',()=>void viewFile({bucket,ideaId,extension,anchor:label,active}));
     items.append(label);
    }
    loaded=true;
-   message.textContent=files.length?files.length===1?'1 arquivo disponível':files.length+' arquivos disponíveis':'Nenhum arquivo nesta ideia.';
+   message.textContent=files.length?files.length===1?'1 arquivo disponível':files.length+' arquivos disponíveis':'Não há arquivos enviados nesta ideia.';
   }catch{if(panel.open&&panel.isConnected&&active())message.textContent='Não foi possível consultar. Feche e abra os arquivos para tentar novamente.';}
  });
  return panel;

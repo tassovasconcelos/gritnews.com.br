@@ -152,6 +152,7 @@ function renderHistory(){
  const list=history.querySelector('ul'),term=normalize(search.value.trim());
  const matches=historyRows.filter(row=>(!stage.value||row.stage===stage.value)&&normalize(row.title+' '+row.protocol+' '+row.id).includes(term));
  list.replaceChildren();historyCount.textContent=matches.length+' de '+historyRows.length+' contribuições recentes';
+ if(!matches.length){const empty=document.createElement('li');empty.className='ideas-empty';empty.textContent=historyRows.length?'Nenhuma ideia corresponde a esses filtros.':'As propostas que você enviar e seus protocolos vão aparecer aqui.';list.append(empty);}
  for(const row of matches){
   const item=document.createElement('li'),title=document.createElement('strong'),step=document.createElement('p'),protocol=document.createElement('small');
   title.textContent=row.title;step.textContent='Etapa atual: '+(labels[row.stage]||row.stage);protocol.textContent=row.protocol;
@@ -290,7 +291,7 @@ idea.addEventListener('submit',async e=>{
   receiptId.textContent=lastProtocol;
   document.querySelector('#receipt-date').textContent='Enviada em '+new Date(pendingDetails.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · Recebida';
   receipt.hidden=false;
-  status.textContent='Obrigado pela contribuição! Acompanhe em Minhas contribuições.';
+  status.textContent='Obrigado pela contribuição! Acompanhe em Ideias enviadas.';
   const companySelection=field('company').value;
   pending=null;pendingDetails=null;clearDraft();clearRecording();clearAttachment();idea.reset();
   field('company').value=companySelection;
