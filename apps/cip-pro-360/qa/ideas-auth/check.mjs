@@ -80,7 +80,7 @@ try{
  await card.getByText('Nome pelo painel Teste').waitFor();await page.reload();
  await card.getByText('Nome pelo painel Teste').waitFor();await card.getByRole('button',{name:'Editar perfil e acesso',exact:true}).click();
  page.once('dialog',d=>d.accept());
- await page.locator('#cipAdminEditor').getByRole('button',{name:'Reemitir acesso'}).click();
+ await page.locator('#cipAdminEditor [data-admin-reset]').click();
  const details=page.locator('[data-direct-details]');await details.waitFor();
  assert.ok((await details.inputValue()).includes('/recuperar.html#'),'recovery link displayed only to admin');
  console.log('PASS browser edit, field focus, save, reload and generation of private recovery link');
