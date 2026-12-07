@@ -8,20 +8,26 @@ export function mountIdeaAlerts({db,onDispose,host=document.querySelector('#cipI
  const live=()=>active&&host.isConnected;
  async function load(args={},saved=false){
   if(busy||!live())return;
+  const {briefChange,...preferences}=args;
   busy=true;note.textContent='Consultando preferências…';
   const controls=Array.from(list.querySelectorAll('button,input'),o=>[o,o.disabled]);
   controls.forEach(([o])=>o.disabled=true);
   try{
-   const {data,error}=await db.rpc('cip_idea_alert_preferences',args);
+   let {data,error}=await db.rpc('cip_idea_alert_preferences',preferences);
+   if(!error&&preferences.p_enabled&&typeof briefChange==='boolean'){
+    const changed=await db.rpc('cip_idea_alert_set_brief',{p_company:preferences.p_company,p_enabled:briefChange});
+    if(changed.error)throw changed.error;
+    ({data,error}=await db.rpc('cip_idea_alert_preferences'));
+   }
    if(!live())return;
    if(error||!Array.isArray(data?.companies))throw Error('settings_unavailable');
    note.textContent=saved?'Preferências atualizadas. Não foi enviado nenhum aviso de teste.':'Os alertas são opcionais por empresa.';
-   list.innerHTML=data.companies.filter(c=>Object.hasOwn(companies,c.company)).map(c=>`<form class="card section" data-alert-company="${c.company}"><div class="row"><strong>${esc(companies[c.company])}</strong><span class="pill ${c.enabled&&c.eligible?'ok':'neutral'}">${c.enabled&&c.eligible?'Ativo':c.enabled?'Pausado por falta de vínculo':'Desativado'}</span></div><label><input type="checkbox" name="enabled" ${c.enabled?'checked':''} ${!c.eligible&&!c.enabled?'disabled':''}> Receber novos protocolos e atualizações</label><label><input type="checkbox" name="file_links" ${c.file_links?'checked':''} ${!c.eligible?'disabled':''}> Avisar quando houver anexos (somente link protegido)</label><label><input type="checkbox" name="file_delivery" ${c.file_delivery?'checked':''} ${!c.eligible?'disabled':''}> Aceitar resumo ou arquivo revisado e liberado especificamente para mim</label><p class="mini">Últimos 7 dias: ${Number(c.sent)||0} enviados · ${Number(c.attention)||0} entregas sem confirmação ou com falha.</p>${!c.eligible?'<p class="mini">Vincule uma conversa privada em Doquita no Telegram para habilitar.</p>':''}<button type="submit" class="btn secondary" ${!c.eligible&&!c.enabled?'disabled':''}>Salvar preferência</button>${c.enabled&&c.eligible?'<button type="button" class="btn secondary" data-recover>Recuperar avisos dos últimos 7 dias</button>':''}</form>`).join('')||'<p>Nenhuma empresa liberada para este perfil.</p>';
+   list.innerHTML=data.companies.filter(c=>Object.hasOwn(companies,c.company)).map(c=>`<form class="card section" data-alert-company="${c.company}"><div class="row"><strong>${esc(companies[c.company])}</strong><span class="pill ${c.enabled&&c.eligible?'ok':'neutral'}">${c.enabled&&c.eligible?'Ativo':c.enabled?'Pausado por falta de vínculo':'Desativado'}</span></div><label><input type="checkbox" name="enabled" ${c.enabled?'checked':''} ${!c.eligible&&!c.enabled?'disabled':''}> Receber novos protocolos e atualizações</label><label><input type="checkbox" name="file_links" ${c.file_links?'checked':''} ${!c.eligible?'disabled':''}> Avisar quando houver anexos (somente link protegido)</label><label><input type="checkbox" name="file_delivery" ${c.file_delivery?'checked':''} ${!c.eligible?'disabled':''}> Aceitar resumo ou arquivo revisado e liberado especificamente para mim</label><label><input type="checkbox" name="doquita_brief" ${c.doquita_brief?'checked':''} ${!c.eligible?'disabled':''}> Receber autor e resumo de IA quando o texto puder ser compartilhado</label><p class="mini">Últimos 7 dias: ${Number(c.sent)||0} enviados · ${Number(c.attention)||0} entregas sem confirmação ou com falha.</p>${!c.eligible?'<p class="mini">Vincule uma conversa privada em Doquita no Telegram para habilitar.</p>':''}<button type="submit" class="btn secondary" ${!c.eligible&&!c.enabled?'disabled':''}>Salvar preferência</button>${c.enabled&&c.eligible?'<button type="button" class="btn secondary" data-recover>Recuperar avisos dos últimos 7 dias</button>':''}</form>`).join('')||'<p>Nenhuma empresa liberada para este perfil.</p>';
   }catch{if(live()){note.textContent='Não foi possível consultar ou salvar. Confira seu perfil e vínculo com Doquita.';controls.forEach(([o,disabled])=>o.disabled=disabled);}}
   finally{busy=false;}
  }
  const submit=e=>{const form=e.target.closest('form[data-alert-company]');if(!form||!list.contains(form))return;e.preventDefault();const enabled=form.elements.namedItem('enabled').checked;
-   void load({p_company:form.dataset.alertCompany,p_enabled:enabled,p_file_links:enabled&&form.elements.namedItem('file_links').checked,p_file_delivery:enabled&&form.elements.namedItem('file_delivery').checked},true);
+   void load({p_company:form.dataset.alertCompany,p_enabled:enabled,p_file_links:enabled&&form.elements.namedItem('file_links').checked,p_file_delivery:enabled&&form.elements.namedItem('file_delivery').checked,briefChange:form.elements.namedItem('doquita_brief').checked},true);
  };
  const recover=async e=>{
   const b=e.target.closest('[data-recover]');if(!b||busy||!live())return;
@@ -79,4 +85,5 @@ export function mountIdeaAlertRelease({db,ideaId,host,onDispose}){
  onDispose?.(()=>{active=false;host.removeEventListener('toggle',open);host.removeEventListener('submit',submit);});
  if(host.open)void open();
 }
+
 

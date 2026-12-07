@@ -1,3 +1,4 @@
+import {ideasPanelMenu,renderIdeasPanel} from './ideas-panel.mjs';
 import {humanizeReply,renderBrief,resultMenu,navigationMenu,rememberReport,restoreReport} from './response-style.mjs';
 import {REFERENCE_KINDS,referenceArgs,renderReference} from './stock-reference.mjs';
 import {checkAIReadiness,aiState} from './ai-readiness.mjs';
@@ -113,7 +114,7 @@ Deno.serve(async(req:Request)=>{
     const allowed=context.data.companies;keyboard=navigationMenu();let aiError=false;
     const isAI=cfg.ai_enabled&&validAIKey(cfg.ai_key);
     let aiAllowed=false;
-    if(isAI&&(message.audio||!message.intent&&intent.kind!=='report_followup'&&!message.text.startsWith('/')&&!REFERENCE_KINDS.includes(intent.kind)&&intent.kind!=='stock_routine')){const a=await db.rpc('cip_bot_ai_claim',{p_update:message.update_id,p_telegram:message.user,p_chat:message.chat});aiAllowed=!a.error&&a.data===true;}
+    if(isAI&&(message.audio||!message.intent&&intent.kind!=='report_followup'&&intent.kind!=='ideas_panel'&&!message.text.startsWith('/')&&!REFERENCE_KINDS.includes(intent.kind)&&intent.kind!=='stock_routine')){const a=await db.rpc('cip_bot_ai_claim',{p_update:message.update_id,p_telegram:message.user,p_chat:message.chat});aiAllowed=!a.error&&a.data===true;}
     if(message.audio){
      if(!isAI)text=aiState(cfg)==='missing_key'?'Recebi seu áudio, mas ainda não há chave OpenAI API configurada. No CIP, abra Doquita no Telegram → Texto e voz com IA e cadastre a chave no campo protegido. Não envie a chave ao bot. Depois de ativar, reenvie o áudio.':'Recebi seu áudio, mas a IA está desativada. O superadm pode habilitar Texto e voz com IA no CIP. Depois de ativar, reenvie o áudio.';
      else if(!aiAllowed)text='O limite de 100 solicitações com IA por dia foi atingido. Use os botões ou os comandos de texto.';
@@ -127,8 +128,8 @@ Deno.serve(async(req:Request)=>{
       else text='Faça uma consulta primeiro e depois toque em Detalhar última consulta. A referência da conversa dura 20 minutos e é limpa ao trocar de empresa.';
      }
      const directCompany=followup?null:message.intent?.company??companyIn(message.text);
-     if(aiAllowed&&!followup&&!message.intent&&!REFERENCE_KINDS.includes(intent.kind)&&intent.kind!=='stock_routine'){try{const routed=await classify(message.text,{key:cfg.ai_key,context:{company:context.data.all?'all':context.data.company,last_kind:context.data.last_kind,last_query:context.data.last_query}});if(intent.kind!=='blocked'&&intent.kind!=='erp_unavailable')intent=routed;}catch{aiError=true;}}
-     const chosen=directCompany??(intent.company&&intent.company!=='current'?intent.company:null);
+     if(aiAllowed&&!followup&&intent.kind!=='ideas_panel'&&!message.intent&&!REFERENCE_KINDS.includes(intent.kind)&&intent.kind!=='stock_routine'){try{const routed=await classify(message.text,{key:cfg.ai_key,context:{company:context.data.all?'all':context.data.company,last_kind:context.data.last_kind,last_query:context.data.last_query}});if(intent.kind!=='blocked'&&intent.kind!=='erp_unavailable')intent=routed;}catch{aiError=true;}}
+     const chosen=intent.kind==='ideas_panel'?null:directCompany??(intent.company&&intent.company!=='current'?intent.company:null);
      if(chosen){const change=await db.rpc('cip_bot_choose_company',{p_telegram:message.user,p_chat:message.chat,p_company:chosen});if(change.error)throw Error('scope');if(change.data!==true){text='Esta empresa não está autorizada para sua conta. Selecione uma das empresas disponíveis.';keyboard=companyMenu(allowed);}else{context=await getContext();if(!context.data?.authorized)throw Error('scope');}}
      const scope=context.data.all?'all':context.data.company;
      if(text){}
@@ -152,6 +153,11 @@ Deno.serve(async(req:Request)=>{
       for(const company of targets){const r=await db.rpc('cip_bot_erp_get',{p_telegram:message.user,p_chat:message.chat,p_company:company});if(r.error)throw Error('erp_scope');let reference=null;if(!r.data&&['inventory','aged_stock','growth_actions'].includes(intent.kind)){const fallback={kind:({inventory:'stock_sources',aged_stock:'stock_stores',growth_actions:'stock_priorities'})[intent.kind]};reference=await stockReference(message.user,message.chat,company,fallback,message.text);}entries.push({company,snapshot:r.data,reference});}
       text=detailed?renderExecutive(entries,intent.kind):renderBrief(entries,intent.kind);reportAnswered=true;const saved=await db.rpc('cip_bot_remember',{p_telegram:message.user,p_chat:message.chat,p_kind:intent.kind,p_query:rememberReport(intent,message.text)});if(saved.error)throw Error('report_context');
      }
+     else if(intent.kind==='ideas_panel'){
+      const r=await db.rpc('cip_bot_ideas_dashboard',{p_telegram:message.user,p_chat:message.chat,p_range:intent.range||'30d'});
+      if(r.error)throw Error('idea_panel');
+      text=renderIdeasPanel(r.data);keyboard=r.data?.authorized?ideasPanelMenu():navigationMenu();
+     }
      else if(intent.kind==='menu_more'){text='Escolha outra consulta:';keyboard=moreMenu(allowed);}
      else if(intent.kind==='help'){text='O que você quer consultar? Escolha abaixo ou escreva sua pergunta. Vou responder com o essencial; use Detalhar última consulta para ver a composição e o cálculo.';keyboard=menu(allowed);}
      else if(intent.kind==='knowledge'&&(!intent.query||intent.query.length<3))text='Qual tema você quer pesquisar na Escola? Exemplo: /conhecimento reposição. A consulta usa somente fontes aprovadas e vigentes.';
@@ -164,7 +170,7 @@ Deno.serve(async(req:Request)=>{
      }
      if(reportAnswered)keyboard=resultMenu(detailed);
      if(aiError)text+='\n\nA interpretação por IA está indisponível agora; usei as consultas básicas. Use /menu se precisar.';
-     if(!['companies','choose_company','revoke',...REFERENCE_KINDS,...ERP_KINDS].includes(intent.kind))text='Escopo: '+COMPANY_NAMES[scope]+'\n\n'+text;
+     if(!['companies','choose_company','revoke','ideas_panel',...REFERENCE_KINDS,...ERP_KINDS].includes(intent.kind))text='Escopo: '+COMPANY_NAMES[scope]+'\n\n'+text;
     }
    }
   }
@@ -173,3 +179,4 @@ Deno.serve(async(req:Request)=>{
   return reply(200,{accepted:true});
  }catch{if(message)await db.from('cip_bot_updates').update({state:'failed',updated_at:new Date().toISOString()}).eq('update_id',message.update_id);return reply(503,{error:'request_unavailable'});}
 });
+
