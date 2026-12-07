@@ -51,7 +51,7 @@ export default function AdminLoginEntry(){
   if(isOperations)return <OperationHub client={supabase} currentApp="meu-espetinho"/>;
   if(isSecurityOps)return <SecurityOpsCenter/>;
   if(isGritLeads)return <GritLeadsCrm/>;
-  if(isGritApps)return <div style={{position:'relative'}}><div style={{position:'fixed',right:18,bottom:18,zIndex:9999,display:'flex',gap:8,flexWrap:'wrap',justifyContent:'flex-end'}}><a href="/admin/operacoes" style={{...quickStyle,background:'#a34b14'}}>Operações dos clientes</a><a href="/admin/apps/security" style={{...quickStyle,background:'#334155'}}>Segurança & Operação</a><a href="/admin/apps/leads" style={{...quickStyle,background:'#0f766e'}}>Leads & Oportunidades</a></div><GritAppsAdmin/></div>;
+  if(isGritApps)return <GritAppsAdmin/>;
 
   // /admin continua usando o painel completo, que também valida admin_users internamente.
   return <div style={{position:'relative'}}>
