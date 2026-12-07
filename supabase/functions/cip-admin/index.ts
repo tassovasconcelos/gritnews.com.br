@@ -60,8 +60,8 @@ Deno.serve(async(req:Request)=>{
     db.from('cip_direct_activation').select('activated_at').eq('user_id',body.user_id).maybeSingle()
    ]);
    if(target.error||activation.error)return reply(503,{error:'reset_unavailable'});
-   if(!target.data||target.data.excluded_at||target.data.role!=='leitura'||!activation.data||
-    target.data.pilot_modules?.length!==1||target.data.pilot_modules[0]!=='ideias'||
+   if(!target.data||target.data.excluded_at||target.data.role==='superadm'||!activation.data||
+    !target.data.pilot_modules?.includes('ideias')||
     (activation.data.activated_at&&!target.data.active))return reply(403,{error:'reset_not_allowed'});
    const identity=await db.auth.admin.getUserById(body.user_id);
    const email=identity.data?.user?.email;
@@ -83,27 +83,54 @@ Deno.serve(async(req:Request)=>{
    return reply(200,{email,recovery_url:origin+'/recuperar.html#'+new URLSearchParams({type:'recovery',token_hash:token})});
   }
   if(body.action==='create_direct_ideas'){
+   if(req.headers.get('origin')!==origin)return reply(403,{error:'origin_required'});
    const email=String(body.email??'').trim().toLowerCase();
-   const first=String(body.first_name??'').trim(),last=String(body.last_name??'').trim();
-   if(!validEmail(email)||!first||!last||first.length>120||last.length>120
-    ||!validAccess({role:'leitura',companies:body.companies}))return reply(400,{error:'invalid_direct_profile'});
+   const role=body.role??'leitura',modules=body.modules??['ideias'];
+   const work=body.work_profile??{first_name:body.first_name,last_name:body.last_name,job:role,workplace:'',department:'',manager:'',team:''};
+   if(!validEmail(email)||!validAccess({role,companies:body.companies}))return reply(400,{error:'invalid_direct_profile'});
+   const pilot=pilotFields({...body,role,modules,work_profile:work},true);
+   if(!pilot||!pilot.pilot_modules.includes('ideias'))return reply(400,{error:'invalid_direct_profile'});
+   const recent=await db.from('cip_access_events').select('id',{count:'exact',head:true})
+    .eq('actor_id',auth.user.id).eq('action','ideas_direct_provision_reserved').gte('created_at',new Date(Date.now()-3600000).toISOString());
+   if(recent.error||Number(recent.count)>=20)return reply(429,{error:'direct_rate_limit'});
+   // Reserve a bounded attempt without logging the email or credentials.
+   const attempt=await db.from('cip_access_events').insert({actor_id:auth.user.id,action:'ideas_direct_provision_reserved'});
+   if(attempt.error)return reply(503,{error:'account_not_provisioned'});
+   const existing=await db.rpc('cip_admin_identity',{p_actor:auth.user.id,p_email:email});
+   if(existing.error)return reply(503,{error:'identity_lookup_unavailable'});
+   const current=await db.from('cip_directory').select('user_id').eq('email',email).maybeSingle();
+   if(current.error)return reply(503,{error:'identity_lookup_unavailable'});
+   if(current.data)return reply(409,{error:'account_already_in_cip'});
+   if(existing.data){
+    if(body.keep_existing_password!==true)return reply(409,{error:'existing_identity_confirmation_required'});
+    const provision=await db.rpc('cip_admin_prepare_direct_v2',{p_actor:auth.user.id,p_target:existing.data,p_email:email,
+     p_role:role,p_companies:body.companies,p_modules:pilot.pilot_modules,p_work:pilot.work_profile,p_existing:true});
+    return provision.error?reply(409,{error:'existing_access_not_granted'}):reply(200,{email,mode:'existing_identity',access_url:origin+'/ideias.html'});
+   }
    const password=temporaryPassword();
-   const created=await db.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name:first+' '+last}});
-   if(created.error||!created.data.user)return reply(409,{error:created.error?.code??'account_not_created'});
-   const provision=await db.rpc('cip_admin_create_direct',{p_actor:auth.user.id,p_target:created.data.user.id,p_email:email,
-    p_companies:body.companies,p_work:{first_name:first,last_name:last,job:'leitura'}});
+   const created=await db.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name:pilot.work_profile.first_name+' '+pilot.work_profile.last_name}});
+   if(created.error||!created.data.user)return reply(409,{error:'account_not_created'});
+   const provision=await db.rpc('cip_admin_prepare_direct_v2',{p_actor:auth.user.id,p_target:created.data.user.id,p_email:email,
+    p_role:role,p_companies:body.companies,p_modules:pilot.pilot_modules,p_work:pilot.work_profile,p_existing:false});
    if(provision.error){await db.auth.admin.deleteUser(created.data.user.id);return reply(503,{error:'account_not_provisioned'});}
-   return reply(200,{email,temporary_password:password,access_url:origin+'/ideias.html'});
+   return reply(200,{email,mode:'new_identity',temporary_password:password,access_url:origin+'/ideias.html'});
   }
   if(body.action==='list'){
-   const [p,m,d,i,e]=await Promise.all([
+   const [p,i,e]=await Promise.all([
     db.from('cip_profiles').select('user_id,role,active,pilot_modules,work_profile,excluded_at').order('created_at',{ascending:false}).limit(200),
-    db.from('cip_memberships').select('user_id,company_id,role,active').limit(1000),
-    db.from('cip_directory').select('user_id,email').limit(200),
     db.from('cip_user_invites').select('id,email,role,companies,state,expires_at,created_at,pilot_modules,work_profile').is('archived_at',null).order('created_at',{ascending:false}).limit(100),
     db.from('cip_access_events').select('id,action,target_id,created_at').order('created_at',{ascending:false}).limit(30)
-   ]);if([p,m,d,i,e].some(r=>r.error))return reply(503,{error:'directory_unavailable'});
-   return reply(200,{users:(p.data??[]).map(u=>({...u,email:d.data?.find(v=>v.user_id===u.user_id)?.email??'Conta sem e-mail no diretório CIP',companies:m.data?.filter(v=>v.user_id===u.user_id&&v.active).map(v=>v.company_id)??[]})),invites:i.data,events:e.data});
+   ]);if([p,i,e].some(r=>r.error))return reply(503,{error:'directory_unavailable'});
+   const ids=(p.data??[]).map(u=>u.user_id);
+   const [memberPages,d,a]=await Promise.all([
+    Promise.all(Array.from({length:Math.ceil(ids.length/40)},(_,idx)=>db.from('cip_memberships').select('user_id,company_id').eq('active',true).in('user_id',ids.slice(idx*40,idx*40+40)))),
+    ids.length?db.from('cip_directory').select('user_id,email').in('user_id',ids):Promise.resolve({data:[],error:null}),
+    ids.length?db.from('cip_direct_activation').select('user_id,activated_at').in('user_id',ids):Promise.resolve({data:[],error:null})
+   ]);
+   if([...memberPages,d,a].some(r=>r.error))return reply(503,{error:'directory_unavailable'});
+   const memberships=memberPages.flatMap(p=>p.data??[]);
+   const activations=new Map((a.data??[]).map(row=>[row.user_id,row]));
+   return reply(200,{users:(p.data??[]).map(u=>({...u,email:d.data?.find(v=>v.user_id===u.user_id)?.email??'Conta sem e-mail no diretório CIP',companies:memberships.filter(v=>v.user_id===u.user_id).map(v=>v.company_id),direct_activation:activations.has(u.user_id)?(activations.get(u.user_id)?.activated_at?'completed':'pending'):null})),invites:i.data,events:e.data});
   }
   if(body.action==='exclude_user'){
    if(!uuid(body.user_id))return reply(400,{error:'invalid_user'});
@@ -112,8 +139,9 @@ Deno.serve(async(req:Request)=>{
   }
   if(body.action==='set_access'){
    if(uuid(body.user_id)){
-    const target=await db.from('cip_profiles').select('excluded_at').eq('user_id',body.user_id).maybeSingle();
-    if(target.error||target.data?.excluded_at)return reply(409,{error:'access_not_changed'});
+    const [target,activation]=await Promise.all([db.from('cip_profiles').select('excluded_at').eq('user_id',body.user_id).maybeSingle(),db.from('cip_direct_activation').select('activated_at').eq('user_id',body.user_id).maybeSingle()]);
+    if(target.error||activation.error||target.data?.excluded_at)return reply(409,{error:'access_not_changed'});
+    if(body.active===true&&activation.data&&!activation.data.activated_at)return reply(409,{error:'activation_pending'});
    }
    if(!uuid(body.user_id)||!validAccess(body)||typeof body.active!=='boolean')return reply(400,{error:'invalid_access'});
    const pilot=pilotFields(body,true);
