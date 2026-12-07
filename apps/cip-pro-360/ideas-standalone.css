@@ -24,3 +24,11 @@
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 .idea-main .ideas-empty{background:#fbf6f9;border-style:dashed;color:#65515f}
+
+
+.idea-main[data-view=gestao] :is(#idea,#history,#receipt){display:none}
+.idea-workspace:has(.idea-main[data-view=gestao]){grid-template-columns:minmax(0,1fr)}
+#idea-management{min-width:0;margin-block:1rem}
+#idea-management .ideas-dashboard{padding:clamp(.4rem,2vw,1rem)}
+#idea-management .ideas-header h1{font-size:clamp(1.25rem,3vw,1.9rem)}
+.idea-view-switch{flex-wrap:wrap}

@@ -5,6 +5,8 @@ const safeToken=/^\d+:[A-Za-z0-9_-]{20,}$/;
 const safeSecret=/^[A-Za-z0-9_-]{32,256}$/;
 const protocol=/^IdeiaProh-\d{3}-\d{8}$/;
 const companies={shopping_prohospital:'Shopping Prohospital',distribuidora_prohospital:'Distribuidora Prohospital'};
+const stages={recebida:'Recebida',em_analise:'Em análise',validada:'Aprovada',implantada:'Implantada'};
+const categories={ideia:'Ideia',dica:'Dica',melhoria:'Melhoria',oportunidade:'Oportunidade'};
 const messages={new:'Nova ideia recebida',activity:'Acompanhamento de ideia atualizado',stage:'Etapa da ideia atualizada',file:'Arquivo disponível na Central de Ideias',document:'Arquivo revisado e liberado no CIP'};
 const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 export function safeCompare(a,b){
@@ -13,22 +15,29 @@ export function safeCompare(a,b){
 }
 export function renderIdeaAlert(info){
  if(!info||typeof info.chat!=='string'||!safeChat.test(info.chat)||!protocol.test(info.protocol)||!Object.hasOwn(companies,info.company)||!Object.hasOwn(messages,info.kind))return null;
- const url=origin+'/?ideia='+encodeURIComponent(info.protocol)+'#/ideias';
+ const url=origin+'/ideias.html?ideia='+encodeURIComponent(info.protocol);
  return {chat_id:info.chat,
   text:['Doquita 360° · Central de Ideias',messages[info.kind]+' · '+companies[info.company],
-   info.file_link===true?'Prévia e arquivos disponíveis no CIP, após login.':'Veja os detalhes no CIP, após login.'].join('\n'),
+   info.protocol,Object.hasOwn(stages,info.stage)&&Object.hasOwn(categories,info.category)?categories[info.category]+' · '+stages[info.stage]:null,
+   info.file_link===true?'Arquivos disponíveis no CIP, após login.':'Veja os detalhes no CIP, após login.'].filter(Boolean).join('\n'),
   protect_content:true,link_preview_options:{is_disabled:true},
   reply_markup:{inline_keyboard:[[{text:info.file_link===true?'Ver ideia e arquivos no CIP':'Abrir ideia no CIP',url}]]}};
 }
-const filePath=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/(pdf|jpg|png|webp)$/i;
+const filePath=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/(pdf|jpg|png|webp|docx|mp3|m4a|ogg|wav|webm)$/i;
 export async function verifiedIdeaFile(blob,extension){
- if(!blob||!Number.isFinite(blob.size)||blob.size<12||blob.size>5242880)return null;
+ if(!blob||!Number.isFinite(blob.size)||blob.size<12||blob.size>10485760)return null;
  const b=new Uint8Array(await blob.slice(0,12).arrayBuffer());
  const first=(prefix,offset=0)=>prefix.every((v,i)=>b[offset+i]===v);
  const mime=extension==='pdf'&&first([37,80,68,70,45])?'application/pdf':
   extension==='jpg'&&first([255,216,255])?'image/jpeg':
   extension==='png'&&first([137,80,78,71,13,10,26,10])?'image/png':
-  extension==='webp'&&first([82,73,70,70])&&first([87,69,66,80],8)?'image/webp':null;
+  extension==='webp'&&first([82,73,70,70])&&first([87,69,66,80],8)?'image/webp':
+  extension==='docx'&&first([80,75,3,4])?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+  extension==='ogg'&&first([79,103,103,83])?'audio/ogg':
+  extension==='wav'&&first([82,73,70,70])&&first([87,65,86,69],8)?'audio/wav':
+  extension==='m4a'&&first([102,116,121,112],4)?'audio/mp4':
+  extension==='webm'&&first([26,69,223,163])?'audio/webm':
+  extension==='mp3'&&(first([73,68,51])||(b[0]===255&&(b[1]&224)===224))?'audio/mpeg':null;
  return mime?new Blob([blob],{type:mime}):null;
 }
 export function createIdeaAlertHandler({db,secret,authorize,fetcher=fetch}){
@@ -61,19 +70,25 @@ export function createIdeaAlertHandler({db,secret,authorize,fetcher=fetch}){
      if(grant.data.kind==='document'){
       // Revalidate the exact approved object and scope before reading private bytes.
       const material=await db.rpc('cip_idea_alert_document_material',args);
-      const path=material.data?.object_name,extension=typeof path==='string'?filePath.exec(path)?.[1]?.toLowerCase():null;
-      if(material.error||!extension)throw new Error('document_not_authorized');
-      const file=await db.storage.from('cip-idea-files').download(path);
-      const checked=file.error?null:await verifiedIdeaFile(file.data,extension);
-      if(!checked)throw new Error('document_unavailable');
-      // No public/signed URL; if a new version or revoked recipient is detected, no send.
+      const path=material.data?.object_name??null,brief=material.data?.brief??null;
+      const extension=typeof path==='string'?filePath.exec(path)?.[1]?.toLowerCase():null;
+      if(material.error||!material.data||(path&&!extension)||(brief&&(typeof brief!=='string'||brief.length<15||brief.length>600))||(!path&&!brief))throw new Error('package_not_authorized');
+      let checked=null;
+      if(path){
+       const file=await db.storage.from('cip-idea-files').download(path);
+       checked=file.error?null:await verifiedIdeaFile(file.data,extension);
+       if(!checked)throw new Error('document_unavailable');
+      }
       const recheck=await db.rpc('cip_idea_alert_document_material',args);
-      if(recheck.error||recheck.data?.object_name!==path)throw new Error('document_not_authorized');
-      const form=new FormData();
-      form.set('chat_id',message.chat_id);form.set('protect_content','true');
-      form.set('caption',message.text);form.set('reply_markup',JSON.stringify(message.reply_markup));
-      form.set('document',checked,grant.data.protocol+'.'+extension);
-      reqBody=form;method='sendDocument';headers={};
+      if(recheck.error||!recheck.data||(recheck.data.object_name??null)!==path||(recheck.data.brief??null)!==brief)throw new Error('package_not_authorized');
+      if(brief)message.text+='\n\nResumo revisado: '+brief;
+      if(checked){
+       const form=new FormData();
+       form.set('chat_id',message.chat_id);form.set('protect_content','true');
+       form.set('caption',message.text);form.set('reply_markup',JSON.stringify(message.reply_markup));
+       form.set('document',checked,grant.data.protocol+'.'+extension);
+       reqBody=form;method='sendDocument';headers={};
+      }else reqBody=JSON.stringify(message);
      }
      attempted=true;
      const sent=await fetcher('https://api.telegram.org/bot'+config.data.token+'/'+method,{
@@ -93,3 +108,4 @@ export function createIdeaAlertHandler({db,secret,authorize,fetcher=fetch}){
   }catch{return reply(503,{error:'worker_unavailable'});}
  };
 }
+
