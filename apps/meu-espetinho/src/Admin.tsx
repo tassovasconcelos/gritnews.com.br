@@ -54,7 +54,28 @@ export default function Admin(){
  const setupTenants=tenants.filter(t=>['awaiting_payment','pending_setup'].includes(t.setup_status||''));
  const nav=[{key:'overview' as const,label:'Resumo',icon:BarChart3},{key:'clients' as const,label:'Clientes',icon:UsersRound},{key:'marketing' as const,label:'Marketing & Growth',icon:Megaphone},{key:'setup' as const,label:'Implantação',icon:Wrench},{key:'leads' as const,label:'Leads & CRM',icon:Store},{key:'finance' as const,label:'Financeiro',icon:BarChart3},{key:'payments' as const,label:'Pagamentos',icon:CreditCard}];
  function go(next:AdminScreen){setScreen(next);setMobileNav(false);setSetupNotice(null);window.scrollTo({top:0,behavior:'smooth'})}
- if(!session)return <div className="admin-login"><div className="admin-login-card"><div className="admin-logo brand-admin"><Brand/></div><h1>Acesso gerencial</h1><p>Entre com uma conta administrativa previamente autorizada.</p><form onSubmit={authenticate}><input name="email" type="email" placeholder="E-mail" autoComplete="username" required/><input name="password" type="password" minLength={8} placeholder="Senha" autoComplete="current-password" required/><button disabled={busy}>{busy?'Aguarde...':'Entrar'}</button>{msg&&<small>{msg}</small>}</form><small>Novos acessos administrativos devem ser criados por um Super Admin; o auto-cadastro foi desativado.</small></div></div>;
+ if(!session)return (
+  <main className="admin-login">
+   <div className="admin-login-card">
+    <div className="admin-logo brand-admin"><Brand/></div>
+    <h1 id="admin-login-title">Acesso gerencial</h1>
+    <p>Entre com uma conta administrativa previamente autorizada.</p>
+    <form onSubmit={authenticate} aria-labelledby="admin-login-title" aria-busy={busy}>
+     <div style={{display:'grid',gap:6}}>
+      <label htmlFor="admin-login-email">E-mail</label>
+      <input id="admin-login-email" name="email" type="email" autoComplete="username" required/>
+     </div>
+     <div style={{display:'grid',gap:6}}>
+      <label htmlFor="admin-login-password">Senha</label>
+      <input id="admin-login-password" name="password" type="password" minLength={8} autoComplete="current-password" required/>
+     </div>
+     <button type="submit" disabled={busy}>{busy?'Aguarde...':'Entrar'}</button>
+    </form>
+    <div role="alert" aria-atomic="true">{msg&&<small>{msg}</small>}</div>
+    <small>Novos acessos administrativos devem ser criados por um Super Admin; o auto-cadastro foi desativado.</small>
+   </div>
+  </main>
+ );
  if(allowed===false)return <div className="admin-login"><div className="admin-login-card"><ShieldCheck size={36}/><h1>Acesso protegido</h1><p>Conta autenticada, mas sem permissão de Super Admin.</p><small>{session.user.email}</small><button onClick={logout}>Sair</button></div></div>;
  if(allowed===null)return <div className="admin-loading">Validando acesso...</div>;
  return <div className="admin-shell admin-workspace"><aside className={mobileNav?'admin-sidebar open':'admin-sidebar'}><div className="admin-sidebar-top"><div className="admin-logo brand-admin"><Brand light/></div><button className="admin-nav-close" onClick={()=>setMobileNav(false)}><X/></button></div><span className="admin-context">SUPER ADMIN</span><nav><a className="admin-nav-item" href="/admin/operacoes"><Wrench/><span>Operações dos clientes</span></a>{nav.map(({key,label,icon:Icon})=><button key={key} className={screen===key?'admin-nav-item active':'admin-nav-item'} onClick={()=>go(key)}><Icon/><span>{label}</span>{key==='setup'&&setupTenants.length>0&&<b>{setupTenants.length}</b>}</button>)}</nav><div className="admin-sidebar-health"><span>Plataforma</span><strong>{paymentStatus?.configured?'Operacional':'Revisar integrações'}</strong><small>{active} assinante(s) ativo(s)</small></div><button className="admin-logout" onClick={logout}><LogOut/> Sair</button></aside><main><header className="admin-main-header"><button className="admin-menu-button" onClick={()=>setMobileNav(true)}><Menu/></button><div><small>PLATAFORMA</small><h1>{screenMeta[screen].title}</h1><p>{screenMeta[screen].subtitle}</p></div><button onClick={refresh}><RefreshCw className={busy?'spin':''}/> Atualizar</button></header>
