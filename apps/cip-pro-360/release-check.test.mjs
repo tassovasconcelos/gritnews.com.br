@@ -11,7 +11,7 @@ function fixture(t) {
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const source = path.join(root, 'source'), output = path.join(root, 'release');
   fs.mkdirSync(source);
-  for (const name of ['index.html', 'marketplace-sales-ui.mjs', 'ideias.html', 'ideias.webmanifest', 'ideias-favicon.svg', 'ideias-icon-180.png', 'ideias-icon-192.png', 'ideias-icon-512.png', 'ideas-app.mjs', 'ideas-workflow.mjs', 'ideas-intelligence.mjs', 'idea-alert-settings.mjs', 'ideas-shell.mjs', 'ideas-attachments.mjs', 'ideas-standalone.css', 'ideas-dashboard.css', 'command-room.svg', 'tower-engine.mjs', 'tower-ui.mjs', 'tower-abc-ui.mjs', 'tower-pricing-engine.mjs', 'tower.css', 'tower-live-office.mjs', 'tower-office-3d.mjs', 'tower-live-office.css', 'command-center-engine.mjs', 'command-center-ui.mjs', 'command-center.css', 'ops-consumption-engine.mjs', 'ops-consumption-ui.mjs', 'ops-consumption.css', 'navigation.css', 'navigation-data.mjs', 'navigation-ui.mjs', 'readiness.mjs', 'cip-auth.js', 'presentation.mjs', 'presentation.css', 'supabase-js-2.57.0.mjs', 'doquita-insights.mjs', 'erp-ui.mjs', 'stock-reference.mjs', 'procfit-status-ui.mjs', 'procfit-catalog-ui.mjs', 'erp-engine.mjs', 'pricing-ui.mjs', 'pricing-desk-ui.mjs', 'pricing-evidence-view.mjs', 'pricing-desk-engine.mjs', 'pricing-desk.css', 'market-radar-ui.mjs', 'market-directory-ui.mjs', 'market-watch-ui.mjs', 'market-specialties.mjs', 'market-radar-engine.mjs', 'market-radar.css', 'faro-hourly-ui.mjs', 'faro-hourly.css', 'pricing-engine.mjs', 'pricing-intelligence.mjs', 'campaign-planner.css', 'campaign-planner-engine.mjs', 'pricing-campaign-engine.mjs', 'shopping-position.mjs', 'stock-action-engine.mjs', 'stock-actions-ui.mjs', 'agent-capabilities.mjs', 'process-engine.mjs', 'process-consultant.mjs', 'process-ui.mjs', 'bot-ui.mjs', 'agents-data.mjs', 'agents-ui.mjs', 'agent-operations-ui.mjs', 'agent-operations-engine.mjs', 'academy-ui.mjs', 'admin-ui.mjs', 'ativar.html', 'cip-activation.js', 'academy-engine.mjs', 'agents.css', 'b2g-radar.mjs', 'b2g-research.mjs', 'b2g-research-ui.mjs', 'b2g-discovery.mjs', 'b2g-discovery-ui.mjs', 'b2g-sources.mjs', 'b2g-vocabulary.mjs', 'b2g-catalog.json', 'b2g-snapshot.json', 'recuperar.html', 'grit-recovery.js', '.htaccess', 'robots.txt', 'health.json', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'logo-cip-512.jpg']) fs.writeFileSync(path.join(source, name), name === 'sw.js' ? "const RELEASE_ID='__CIP_RELEASE_ID__';\n" : `fixture:${name}\n`);
+  for (const name of ['index.html', 'marketplace-sales-ui.mjs', 'ideias.html', 'ideias.webmanifest', 'ideias-favicon.svg', 'ideias-icon-180.png', 'ideias-icon-192.png', 'ideias-icon-512.png', 'ideas-app.mjs', 'ideas-management.mjs', 'ideas-workflow.mjs', 'ideas-intelligence.mjs', 'idea-alert-settings.mjs', 'ideas-shell.mjs', 'ideas-attachments.mjs', 'ideas-standalone.css', 'ideas-dashboard.css', 'command-room.svg', 'tower-engine.mjs', 'tower-ui.mjs', 'tower-abc-ui.mjs', 'tower-pricing-engine.mjs', 'tower.css', 'tower-live-office.mjs', 'tower-office-3d.mjs', 'tower-live-office.css', 'command-center-engine.mjs', 'command-center-ui.mjs', 'command-center.css', 'ops-consumption-engine.mjs', 'ops-consumption-ui.mjs', 'ops-consumption.css', 'navigation.css', 'navigation-data.mjs', 'navigation-ui.mjs', 'readiness.mjs', 'cip-auth.js', 'presentation.mjs', 'presentation.css', 'supabase-js-2.57.0.mjs', 'doquita-insights.mjs', 'erp-ui.mjs', 'stock-reference.mjs', 'procfit-status-ui.mjs', 'procfit-catalog-ui.mjs', 'erp-engine.mjs', 'pricing-ui.mjs', 'pricing-desk-ui.mjs', 'pricing-evidence-view.mjs', 'pricing-desk-engine.mjs', 'pricing-desk.css', 'market-radar-ui.mjs', 'market-directory-ui.mjs', 'market-watch-ui.mjs', 'market-specialties.mjs', 'market-radar-engine.mjs', 'market-radar.css', 'faro-hourly-ui.mjs', 'faro-hourly.css', 'pricing-engine.mjs', 'pricing-intelligence.mjs', 'campaign-planner.css', 'campaign-planner-engine.mjs', 'pricing-campaign-engine.mjs', 'shopping-position.mjs', 'stock-action-engine.mjs', 'stock-actions-ui.mjs', 'agent-capabilities.mjs', 'process-engine.mjs', 'process-consultant.mjs', 'process-ui.mjs', 'bot-ui.mjs', 'agents-data.mjs', 'agents-ui.mjs', 'agent-operations-ui.mjs', 'agent-operations-engine.mjs', 'academy-ui.mjs', 'admin-ui.mjs', 'ativar.html', 'cip-activation.js', 'academy-engine.mjs', 'agents.css', 'b2g-radar.mjs', 'b2g-research.mjs', 'b2g-research-ui.mjs', 'b2g-discovery.mjs', 'b2g-discovery-ui.mjs', 'b2g-sources.mjs', 'b2g-vocabulary.mjs', 'b2g-catalog.json', 'b2g-snapshot.json', 'recuperar.html', 'grit-recovery.js', '.htaccess', 'robots.txt', 'health.json', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'logo-cip-512.jpg']) fs.writeFileSync(path.join(source, name), name === 'sw.js' ? "const RELEASE_ID='__CIP_RELEASE_ID__';\n" : `fixture:${name}\n`);
   return {source, output};
 }
 
@@ -19,7 +19,7 @@ test('creates deterministic manifest with commit, byte sizes and hashes', t => {
   const {source, output} = fixture(t);
   const manifest = prepareRelease(source, output, COMMIT);
   assert.equal(manifest.commit_sha, COMMIT);
-  assert.equal(Object.keys(manifest.files).length, 100);
+  assert.equal(Object.keys(manifest.files).length, 101);
   assert.match(manifest.files['index.html'].sha256, /^[a-f0-9]{64}$/);
   const publishedWorker = fs.readFileSync(path.join(output, 'sw.js'), 'utf8');
   assert.ok(publishedWorker.includes(COMMIT));
@@ -116,4 +116,22 @@ test('new releases use different module identities and versioning is idempotent'
 test('versioning leaves worker registration, API calls and external addresses alone',()=>{
  const text="navigator.serviceWorker.register('./sw.js'); fetch('https://external.com/app.js'); fetch('./private.json'); import('./not-in-release.mjs');";
  assert.equal(versionAssetReferences(text,COMMIT),text);
+});
+
+
+test('packages and versions the management tab and its lazy dependencies',t=>{
+ const {source,output}=fixture(t);
+ fs.writeFileSync(path.join(source,'ideas-app.mjs'),"import('./ideas-management.mjs');");
+ fs.writeFileSync(path.join(source,'ideas-management.mjs'),"import('./ideas-workflow.mjs');");
+ const manifest=prepareRelease(source,output,COMMIT);
+ assert.ok(manifest.files['ideas-management.mjs']);
+ assert.match(fs.readFileSync(path.join(output,'ideas-app.mjs'),'utf8'),new RegExp('ideas-management[.]mjs[?]cip_release='+COMMIT));
+ assert.match(fs.readFileSync(path.join(output,'ideas-management.mjs'),'utf8'),new RegExp('ideas-workflow[.]mjs[?]cip_release='+COMMIT));
+});
+test('blocks a release with an omitted lazy Ideas dependency, even if present in source',t=>{
+ const {source,output}=fixture(t);
+ fs.writeFileSync(path.join(source,'extra-view.mjs'),"export const extra=true;");
+ fs.writeFileSync(path.join(source,'ideas-app.mjs'),"import('./ideas-management.mjs');");
+ fs.writeFileSync(path.join(source,'ideas-management.mjs'),"import('./extra-view.mjs');");
+ assert.throws(()=>prepareRelease(source,output,COMMIT),/Ideas dependency missing from release: ideas-management[.]mjs.*extra-view[.]mjs/);
 });
