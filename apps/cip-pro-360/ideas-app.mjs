@@ -213,6 +213,23 @@ install.addEventListener('click',async()=>{
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
 const changePassword=document.querySelector('#change-password');
+const renewSession=document.querySelector('#renew-ideas-session');
+renewSession.addEventListener('click',async()=>{
+ renewSession.disabled=true;
+ saveDraft();
+ try{
+  const {error}=await db.auth.signOut({scope:'local'});
+  if(error&&error.status!==401&&error.status!==403)throw error;
+  clearRecording();clearAttachment();ideasResetForRenewal();
+  await open();
+  if(!login.hidden){status.textContent='Entre com a mesma conta para recuperar seu texto nesta aba. Se havia um anexo, será preciso selecioná-lo novamente.';login.elements.namedItem('email').focus();}
+ }catch{status.textContent='Não consegui renovar a sessão. Copie o seu texto antes de fechar a aba.';}
+ finally{renewSession.disabled=false;}
+});
+function ideasResetForRenewal(){
+ pending=null;pendingDetails=null;lastProtocol=null;receipt.hidden=true;receiptId.textContent='';
+ historyRows=[];search.value='';stage.value='';renderHistory();idea.reset();history.hidden=true;updateSubmission();
+}
 changePassword.addEventListener('submit',async event=>{
  event.preventDefault();
  const form=event.currentTarget,values=new FormData(form),button=form.querySelector('button');
@@ -232,12 +249,16 @@ changePassword.addEventListener('submit',async event=>{
 async function open(){
  const {data:{session}}=await db.auth.getSession();
  const nextActor=session?.user.id??null;if(actor!==nextActor)closeIdeaAttachment();actor=nextActor;
- changePassword.hidden=true;login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
+ renewSession.hidden=true;changePassword.hidden=true;login.hidden=!!session;idea.hidden=true;logout.hidden=!session;history.hidden=true;
  if(!session){status.textContent='Entre com sua conta do CIP.';return;}
  const entries=Object.entries(operations);
  const pending=await db.rpc('cip_needs_initial_password');
  if(pending.error){status.textContent='Não foi possível confirmar o primeiro acesso.';return;}
  if(pending.data===true){changePassword.hidden=false;status.textContent='Crie sua senha antes de acessar a Central de Ideias.';return;}
+ const current=await db.rpc('cip_has_current_activation_session');
+ if(current.error||current.data!==true){
+  status.textContent='A sessão não está mais válida. Entre novamente para continuar.';renewSession.hidden=false;return;
+ }
  const permission=await db.rpc('cip_can_use_pilot_module',{p_module:'ideias'});
  if(permission.error||permission.data!==true){status.textContent='A Central de Ideias não está liberada para sua conta. Procure a administração do CIP.';return;}
  const responses=await Promise.all(entries.map(([p_company])=>db.rpc('cip_can_access',{p_company})));
@@ -275,7 +296,15 @@ idea.addEventListener('submit',async e=>{
  try{
   if(!pending){
    const {data,error}=await db.from('cip_team_ideas').insert({company,category,title:title.trim().length>=5?title.trim():(hasFile?(file.type.startsWith('audio/')?'Ideia por áudio':'Ideia com anexo'):(description.trim().split('\n')[0].slice(0,80).trim().length>=5?description.trim().split('\n')[0].slice(0,80).trim():'Ideia da equipe')),description:description.trim().length>=15?description.trim():'Encaminhado por anexo. '+description.trim()}).select('id,protocol,created_at').single();
-   if(error){status.textContent='Não foi possível registrar a contribuição. Tente novamente.';return;}
+   if(error){
+    saveDraft();
+    if(['42501','PGRST301','PGRST303'].includes(error.code)){
+     renewSession.hidden=false;
+     status.textContent='O acesso da sua conta não confirmou o envio. Seu texto está guardado nesta aba. Entre novamente; se persistir, peça à administração para conferir seu acesso à operação.';
+    }else if(error.code==='23514'){status.textContent='Confira a operação, o título e a descrição. Seu texto foi preservado.';}
+    else{status.textContent='Não foi possível registrar. Confira em Ideias enviadas antes de tentar de novo. Seu texto foi preservado.';}
+    return;
+   }
    pending=data.id;pendingDetails=data;updateSubmission();guide();saveDraft();
   }
   if(!pendingDetails){
@@ -299,3 +328,4 @@ idea.addEventListener('submit',async e=>{
  }catch{saveDraft();status.textContent='A conexão falhou. Confira o histórico antes de tentar outra vez.';}finally{button.disabled=false;logout.disabled=false;field('file').disabled=false;}
 });
 void open().catch(()=>{status.textContent='Não foi possível verificar o acesso.';});
+
