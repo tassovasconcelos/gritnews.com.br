@@ -55,7 +55,8 @@ for(const group of [false,true])test('edits, access boundaries and private workf
     ('${limited}','${SHOP}',true,'superadm'),('${admin}','${SHOP}',true,'superadm'),('${unrelated}','outra_empresa',true,'gestor'),('${revoked}','${SHOP}',true,'gestor'),('${pending}','${SHOP}',true,'gestor');
   `);
   for(const migration of ['../team-ideas.sql','../../../supabase/migrations/20261201153000_cip_idea_visibility_and_suspension.sql','../../../supabase/migrations/20261201155000_cip_idea_collaboration.sql','../../../supabase/migrations/20261201231000_cip_idea_management_triage_timeline.sql','../../../supabase/migrations/20261207140000_cip_idea_workflow.sql'])await db.exec(await resolve(migration));
-  if(group)for(const migration of ['../../../supabase/migrations/20261207141000_cip_doquita_idea_analysis.sql','../../../supabase/migrations/20261207152000_cip_ideas_group_management.sql'])await db.exec(await resolve(migration));
+  await db.exec('alter table public.cip_profiles add column pilot_modules text[];');
+  if(group)for(const migration of ['../../../supabase/migrations/20261207141000_cip_doquita_idea_analysis.sql','../../../supabase/migrations/20261207152000_cip_ideas_group_management.sql','../../../supabase/migrations/20261207154000_cip_idea_followups.sql'])await db.exec(await resolve(migration));
   await db.exec(`grant select,insert on public.cip_team_ideas to authenticated; insert into storage.objects values ('${id(22)}','cip-idea-files','${idea}/pdf'),('${id(23)}','cip-idea-files','${outside}/pdf');insert into cip_team_ideas(id,company,author,title,description,category) values
    ('${idea}','${SHOP}','${author}','Ideia teste','Uma descrição inicial fictícia','ideia'),
    ('${outside}','${WHOLE}','${other}','Outra ideia teste','Uma descrição interna fictícia','ideia');`);
@@ -66,6 +67,26 @@ for(const group of [false,true])test('edits, access boundaries and private workf
    assert.equal((await query('select name from storage.objects')).rows.length,2);
    await rpc('cip_idea_progress','$1,$2,$3,$4',[outside,'recebida','em_analise','']);
    assert.equal((await rpc('cip_idea_ai_latest','$1',[outside])).state,'sem_solicitacao');
+   const due=(await query("select ((now() at time zone 'America/Sao_Paulo')::date+3)::text due")).rows[0].due;
+   const saveReturn=(version,person,dueOn,step,done=false)=>rpc('cip_idea_followup_save','$1,$2,$3,$4,$5,$6',[idea,version,person,dueOn,step,done]);
+   const follow=()=>rpc('cip_idea_followup','$1',[idea]);
+   assert.equal((await follow()).version,0);
+   await assert.rejects(saveReturn(0,unrelated,due,'Testar no Varejo e atualizar a equipe'),/idea_invalid_assignee/);
+   await assert.rejects(saveReturn(0,manager,'2020-01-01','Testar no Varejo e atualizar a equipe'),/idea_invalid_followup_date/);
+   await saveReturn(0,manager,due,'Testar no Varejo e atualizar a equipe');
+   assert.equal((await follow()).responsible,manager);
+   await assert.rejects(saveReturn(0,director,due,'Atualização simultânea deve ser recusada'),/idea_refresh_required/);
+   await as(author);
+   assert.equal((await follow()).responsible,null);
+   assert.equal((await follow()).due_on,due);
+   assert.equal((await query('select count(*)::int n from public.cip_idea_followups')).rows[0].n,0);
+   await assert.rejects(saveReturn(1,manager,due,'Autor não altera o compromisso'),/idea_forbidden/);
+   await as(manager);
+   await saveReturn(1,null,null,'O piloto começou em uma loja e já está sendo medido',true);
+   assert.equal((await follow()).closed,true);
+   await as(author);
+   assert.equal((await follow()).closed,true);
+   await as(manager);
    await assert.rejects(query("insert into cip_team_ideas(company,author,title,description,category) values ($1,$2,'Outro negócio','Descrição fictícia, não pode enviar','ideia')",[WHOLE,manager]),/row-level security/);
    for(const denied of [unrelated,revoked,pending,limited]){
     await as(denied);await assert.rejects(flow(),/idea_forbidden/);
@@ -87,7 +108,7 @@ for(const group of [false,true])test('edits, access boundaries and private workf
   await assert.rejects(query('select * from cip_idea_revisions'),/permission denied/);
   await assert.rejects(advance('recebida','em_analise'),/idea_forbidden/);
   await as(manager);
-  assert.equal((await flow()).events.at(-1).diff.before.title,'Ideia teste');
+  assert.equal((await flow()).events.find(e=>e.kind==='edicao').diff.before.title,'Ideia teste');
   await advance('recebida','em_analise');
   await assert.rejects(advance('recebida','em_analise'),/idea_refresh_required/);
   const record=(kind,note,assignee=null)=>rpc('cip_idea_triage_record','$1,$2,$3,$4,$5,$6',[idea,kind,note,kind==='triagem'?'alta':null,kind==='triagem'?'Atendimento':null,assignee]);
@@ -97,7 +118,7 @@ for(const group of [false,true])test('edits, access boundaries and private workf
   await as(other);
   if(group){assert.equal((await flow()).role,'diretoria');assert.ok((await flow()).events.some(e=>e.kind==='parecer'&&e.internal));}
   else await assert.rejects(flow(),/idea_forbidden/);
-  assert.equal((await query('select count(*)::int n from cip_idea_triage_events where idea_id=$1',[idea])).rows[0].n,group?1:0);
+  assert.equal((await query('select count(*)::int n from cip_idea_triage_events where idea_id=$1',[idea])).rows[0].n,group?2:0);
   await as(limited);
   await assert.rejects(flow(),/idea_forbidden/);
   await assert.rejects(advance('em_analise','validada','Acesso ao módulo bloqueado'),/idea_forbidden/);
