@@ -36,3 +36,13 @@ export async function callMuse({key,system,input,schema=null,fetcher=fetch,timeo
   return {ok:true,value:brief,status:response.status};
  }catch{return {ok:false,reason:unavailable};}
 }
+
+
+// Only server-side service clients may call this RPC. Do not fall back on a Vault outage.
+export async function resolveMuseKey(db,envKey){
+ try{
+  const {data,error}=await db.rpc('cip_doquita_muse_runtime_key');
+  if(error)return '';
+  return data==null?(validMuseKey(envKey)?envKey:''):(validMuseKey(data)?data:'');
+ }catch{return '';}
+}

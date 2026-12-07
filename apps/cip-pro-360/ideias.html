@@ -1,12 +1,23 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Central de Ideias · CIP 360</title><link rel="manifest" href="./ideias.webmanifest"><link rel="icon" href="./ideias-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" sizes="180x180" href="./ideias-icon-180.png"><meta name="theme-color" content="#a50822"><meta name="apple-mobile-web-app-capable" content="yes">
-<style>body{margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto}[hidden]{display:none!important}img{max-width:100%}</style><link rel="stylesheet" href="./ideas-standalone.css"><link rel="stylesheet" href="./ideas-dashboard.css"></head><body><main class="idea-shell">
+<style>body{margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto}[hidden]{display:none!important}img{max-width:100%}.muse-setup{max-width:100%;overflow-wrap:anywhere}.muse-setup summary{cursor:pointer;font-weight:700}.muse-setup #muse-form{margin-block:.75rem}.muse-setup input{width:100%;box-sizing:border-box}</style><link rel="stylesheet" href="./ideas-standalone.css"><link rel="stylesheet" href="./ideas-dashboard.css"></head><body><main class="idea-shell">
 <header class="idea-top"><div class="idea-brand"><img src="./logo-grupo-prohospital.jpg" alt="Grupo Prohospital"><div><strong>CIP 360</strong><small>Central de colaboração</small></div></div><button class="secondary" id="logout" type="button" hidden>Sair</button></header>
 <section class="idea-hero"><div><span class="idea-kicker">Prohospital · Colaboração</span><h1>Central de Ideias</h1><p>O que podemos melhorar no dia a dia? Envie sua proposta e acompanhe cada etapa pelo protocolo.</p></div>
 <button id="install" type="button" aria-controls="install-help" aria-expanded="false">Instalar app</button></section>
 <div id="install-help" hidden><p><strong>iPhone (Safari)</strong><br>Em Compartilhar, toque em Adicionar à Tela de Início.</p><p><strong>Android (Chrome)</strong><br>No menu ⋮, toque em Instalar app ou Adicionar à tela inicial.</p></div>
 <div class="idea-workspace"><section class="idea-main" data-ideas-main data-view="escrever">
 <nav class="idea-view-switch" data-ideas-switch aria-label="Navegação da Central de Ideias" hidden><button type="button" data-view="escrever" aria-pressed="true">Nova ideia</button><button type="button" data-view="historico" aria-pressed="false">Minhas ideias</button><button id="management-tab" type="button" data-view="gestao" aria-pressed="false" hidden>Todas as ideias</button></nav>
+<details id="muse-setup" class="muse-setup" hidden>
+<summary>Configurar Muse no Doquita</summary>
+<p id="muse-state" role="status"></p>
+<p>Teste a chave da Meta com uma ideia fictícia. Se o teste passar, o Muse será ativado para os resumos de texto. Para substituir uma chave, entre com a nova. Nenhuma chave salva é exibida.</p>
+<p id="muse-login-needed" hidden>Para salvar, saia da Central e entre novamente. O acesso de configuração fica liberado por 10 minutos após o login.</p>
+<form id="muse-form" hidden autocomplete="off">
+<label>Chave de API do Muse<input id="muse-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required minlength="20" maxlength="300"></label>
+<button type="submit">Testar e ativar Muse</button>
+</form>
+<p id="muse-result" role="status" aria-live="polite"></p>
+</details>
 <form id="login" hidden><span class="idea-kicker">Acesso da equipe</span><h2>Entre na Central</h2><label>E-mail corporativo<input name="email" required type="email" autocomplete="username"></label><label>Senha<input name="password" required type="password" autocomplete="current-password"></label><button>Entrar</button> <a href="./recuperar.html">Recuperar acesso</a></form>
 <form id="change-password" hidden><h2>Crie sua nova senha</h2>
 <label>Nova senha<input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
@@ -38,3 +49,4 @@
 <details id="history" hidden><summary>Ideias enviadas</summary><label>Buscar por título ou protocolo<input id="history-search" type="search"></label><label>Etapa<select id="history-stage"><option value="">Todas</option><option value="recebida">Recebida</option><option value="em_analise">Em análise</option><option value="validada">Validada</option><option value="implantada">Implantada</option></select></label><p id="history-count" role="status"></p><ul></ul></details><section id="idea-management" aria-label="Todas as ideias do Grupo" tabindex="-1" hidden></section><p><a href="./">Abrir o CIP 360</a></p></section>
 <aside class="idea-guide" data-ideas-guide hidden><p class="idea-kicker">Do envio à implantação</p><h2>Como funciona</h2><ol><li data-n="1"><strong>Recebida</strong>Você recebe um protocolo.</li><li data-n="2"><strong>Em análise</strong>A gestão avalia a proposta e registra o retorno para você.</li><li data-n="3"><strong>Validada</strong>A decisão fica registrada.</li><li data-n="4"><strong>Implantada</strong>O resultado aparece no histórico.</li></ol></aside>
 </div></main><script type="module" src="./ideas-app.mjs"></script></body></html>
+

@@ -1,4 +1,4 @@
-import {callMuse, museTextAllowed, validMuseKey} from '../_shared/cip-muse.mjs';
+import {callMuse, museTextAllowed, resolveMuseKey, validMuseKey} from '../_shared/cip-muse.mjs';
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { MAX_BYTES, formats, schema, normalizeDraft, failureDraft, contentForSource, responseDraft } from "./analysis.mjs";
 
@@ -7,7 +7,7 @@ const url = Deno.env.get("SUPABASE_URL") || "";
 const publicKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const openai = Deno.env.get("OPENAI_API_KEY") || "";
-const museKey = Deno.env.get("CIP_MUSE_API_KEY") || "";
+const envMuseKey = Deno.env.get("CIP_MUSE_API_KEY") || "";
 const enabled = Deno.env.get("CIP_IDEA_AI_ENABLED") === "true";
 const flags = { auth: { persistSession: false, autoRefreshToken: false } };
 const headers = {
@@ -69,6 +69,7 @@ Deno.serve(async (request) => {
   const selected=await trusted.rpc("cip_doquita_muse_active");
   if (selected.error) return answer({error:"processor_disabled"},503);
   const muse=selected.data===true;
+  const museKey=muse?await resolveMuseKey(trusted,envMuseKey):"";
   if (muse ? !validMuseKey(museKey) : (!enabled || !openai)) return answer({ error: "processor_disabled" }, 503);
   const { data: source, error: accessError } = await caller.rpc("cip_idea_ai_begin", { p_id: p.ideaId, p_include: p.includeAttachments && !muse });
   if (accessError || !source) return answer({ error: accessError?.message==="idea_ai_rate_limit"?"busy":"forbidden" }, accessError?.message==="idea_ai_rate_limit"?429:403);
@@ -161,4 +162,5 @@ Deno.serve(async (request) => {
   catch{return answer({error:"save_unavailable"},503);}
   return answer({ id: source.id, state: final.state });
 });
+
 
