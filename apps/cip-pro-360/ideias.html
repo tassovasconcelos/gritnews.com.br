@@ -12,7 +12,7 @@
 <label>Nova senha<input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
 <label>Confirme a nova senha<input name="confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
 <button type="submit">Salvar nova senha</button></form>
-<form id="idea" hidden><span class="idea-kicker">Sua contribuição</span><h2 tabindex="-1">O que você quer melhorar?</h2><p class="application-help">Você pode escrever, gravar um áudio ou anexar um arquivo de até 10 MB.</p>
+<form id="idea" hidden><span class="idea-kicker">Sua contribuição</span><h2 tabindex="-1">O que você quer melhorar?</h2><p class="application-help">Uma melhoria pequena já faz diferença. Conte o que você mudaria e para quem. Escreva, grave um áudio ou anexe um arquivo de até 10 MB.</p>
 <label id="operation">Operação<select name="company" required></select></label>
 <div class="actions" aria-label="Como enviar sua ideia">
 <button id="voice-start" type="button">Gravar áudio</button>
@@ -32,8 +32,9 @@
 </details>
 <button class="submit" type="submit">Enviar ideia</button>
 </form>
-<div id="receipt" role="status" hidden><p><strong>Obrigado por compartilhar sua ideia!</strong></p><p class="receipt-body">Aqui é o Doquita. Sua contribuição foi registrada. Guarde o protocolo para acompanhar a análise e as respostas da equipe.</p><p id="receipt-id"></p><p id="receipt-date"></p><button class="secondary" id="copy-protocol" type="button">Copiar protocolo</button> <button class="secondary" id="open-history" type="button">Ideias enviadas</button></div>
+<div id="receipt" role="status" hidden><p><strong>Obrigado por compartilhar sua ideia!</strong></p><p class="receipt-body">Sua contribuição foi registrada. Guarde o protocolo para acompanhar a análise e as respostas da equipe.</p><p id="receipt-id"></p><p id="receipt-date"></p><button class="secondary" id="copy-protocol" type="button">Copiar protocolo</button> <button class="secondary" id="open-history" type="button">Ideias enviadas</button></div>
 <p id="status" role="status" aria-live="polite">Verificando acesso…</p>
+<button id="renew-ideas-session" class="secondary" type="button" hidden>Entrar novamente sem perder o rascunho</button>
 <details id="history" hidden><summary>Ideias enviadas</summary><label>Buscar por título ou protocolo<input id="history-search" type="search"></label><label>Etapa<select id="history-stage"><option value="">Todas</option><option value="recebida">Recebida</option><option value="em_analise">Em análise</option><option value="validada">Validada</option><option value="implantada">Implantada</option></select></label><p id="history-count" role="status"></p><ul></ul></details><p><a href="./">Abrir o CIP 360</a></p></section>
-<aside class="idea-guide" data-ideas-guide hidden><p class="idea-kicker">Do envio à implantação</p><h2>Como funciona</h2><ol><li data-n="1"><strong>Recebida</strong>Você recebe um protocolo.</li><li data-n="2"><strong>Em análise</strong>Doquita ajuda a organizar a proposta. A gestão faz a avaliação e dá o retorno.</li><li data-n="3"><strong>Validada</strong>A decisão fica registrada.</li><li data-n="4"><strong>Implantada</strong>O resultado aparece no histórico.</li></ol></aside>
+<aside class="idea-guide" data-ideas-guide hidden><p class="idea-kicker">Do envio à implantação</p><h2>Como funciona</h2><ol><li data-n="1"><strong>Recebida</strong>Você recebe um protocolo.</li><li data-n="2"><strong>Em análise</strong>A gestão avalia a proposta e registra o retorno para você.</li><li data-n="3"><strong>Validada</strong>A decisão fica registrada.</li><li data-n="4"><strong>Implantada</strong>O resultado aparece no histórico.</li></ol></aside>
 </div></main><script type="module" src="./ideas-app.mjs"></script></body></html>

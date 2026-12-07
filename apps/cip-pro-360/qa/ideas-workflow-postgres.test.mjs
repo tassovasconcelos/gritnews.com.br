@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 const engine=process.env.CIP_PGLITE_MODULE;
 const resolve=path=>readFile(new URL(path,import.meta.url),'utf8');
 const id=n=>'10000000-1000-4000-8000-'+String(n).padStart(12,'0');
-const author=id(1),manager=id(2),director=id(3),other=id(4),limited=id(5),admin=id(6),idea=id(11),outside=id(12);
+const author=id(1),manager=id(2),director=id(3),other=id(4),limited=id(5),admin=id(6),unrelated=id(7),revoked=id(8),pending=id(9),idea=id(11),outside=id(12);
 const SHOP='shopping_prohospital',WHOLE='distribuidora_prohospital';
 
-test('edits, access boundaries and the private/public workflow on PostgreSQL',{skip:!engine},async()=>{
+for(const group of [false,true])test('edits, access boundaries and private workflow: '+(group?'Group leadership':'baseline'),{skip:!engine},async()=>{
  const {PGlite}=await import(engine);
  const db=new PGlite();
  const as=actor=>db.exec(`reset role; select set_config('request.jwt.claim.sub','${actor}',false); set role authenticated;`);
@@ -17,9 +17,18 @@ test('edits, access boundaries and the private/public workflow on PostgreSQL',{s
  const advance=(from,to,reason='')=>rpc('cip_idea_progress','$1,$2,$3,$4',[idea,from,to,reason]);
  try{
   await db.exec(`
-   create role anon;create role authenticated;
+   create role anon;create role authenticated;create role service_role;
    create schema auth;
    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+   create schema storage;
+   create table storage.objects(id uuid,bucket_id text,name text);
+   alter table storage.objects enable row level security;
+   grant usage on schema storage to authenticated;
+   grant select on storage.objects to authenticated;
+   create policy cip_idea_file_read on storage.objects for select to authenticated using(false);
+   create function public.cip_has_current_activation_session() returns boolean language sql stable as $$
+    select auth.uid() is distinct from '${pending}'::uuid
+   $$;
    create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);
    create table public.cip_profiles(user_id uuid primary key,active boolean,role text,work_profile jsonb,can_ideas boolean default true);
    create table public.cip_memberships(user_id uuid,company_id text,active boolean,role text);
@@ -39,17 +48,34 @@ test('edits, access boundaries and the private/public workflow on PostgreSQL',{s
    ('${director}',true,'diretoria','{"first_name":"Diretoria"}',true),
    ('${other}',true,'diretoria','{"first_name":"Outra"}',true),
    ('${limited}',true,'superadm','{}',false),
-   ('${admin}',true,'superadm','{}',true);
+   ('${admin}',true,'superadm','{}',true),('${unrelated}',true,'gestor','{}',true),('${revoked}',false,'gestor','{}',true),('${pending}',true,'gestor','{}',true);
    insert into cip_memberships values
     ('${author}','${SHOP}',true,'colaborador'),('${manager}','${SHOP}',true,'gestor'),
     ('${director}','${SHOP}',true,'diretoria'),('${other}','${WHOLE}',true,'diretoria'),
-    ('${limited}','${SHOP}',true,'superadm'),('${admin}','${SHOP}',true,'superadm');
+    ('${limited}','${SHOP}',true,'superadm'),('${admin}','${SHOP}',true,'superadm'),('${unrelated}','outra_empresa',true,'gestor'),('${revoked}','${SHOP}',true,'gestor'),('${pending}','${SHOP}',true,'gestor');
   `);
   for(const migration of ['../team-ideas.sql','../../../supabase/migrations/20261201153000_cip_idea_visibility_and_suspension.sql','../../../supabase/migrations/20261201155000_cip_idea_collaboration.sql','../../../supabase/migrations/20261201231000_cip_idea_management_triage_timeline.sql','../../../supabase/migrations/20261207140000_cip_idea_workflow.sql'])await db.exec(await resolve(migration));
-  await db.exec(`insert into cip_team_ideas(id,company,author,title,description,category) values
+  if(group)for(const migration of ['../../../supabase/migrations/20261207141000_cip_doquita_idea_analysis.sql','../../../supabase/migrations/20261207152000_cip_ideas_group_management.sql'])await db.exec(await resolve(migration));
+  await db.exec(`grant select,insert on public.cip_team_ideas to authenticated; insert into storage.objects values ('${id(22)}','cip-idea-files','${idea}/pdf'),('${id(23)}','cip-idea-files','${outside}/pdf');insert into cip_team_ideas(id,company,author,title,description,category) values
    ('${idea}','${SHOP}','${author}','Ideia teste','Uma descrição inicial fictícia','ideia'),
    ('${outside}','${WHOLE}','${other}','Outra ideia teste','Uma descrição interna fictícia','ideia');`);
+  if(group){
+   await as(manager);
+   assert.equal((await flow(outside)).role,'gestor');
+   assert.equal((await query('select company from cip_team_ideas order by company')).rows.length,2);
+   assert.equal((await query('select name from storage.objects')).rows.length,2);
+   await rpc('cip_idea_progress','$1,$2,$3,$4',[outside,'recebida','em_analise','']);
+   assert.equal((await rpc('cip_idea_ai_latest','$1',[outside])).state,'sem_solicitacao');
+   await assert.rejects(query("insert into cip_team_ideas(company,author,title,description,category) values ($1,$2,'Outro negócio','Descrição fictícia, não pode enviar','ideia')",[WHOLE,manager]),/row-level security/);
+   for(const denied of [unrelated,revoked,pending,limited]){
+    await as(denied);await assert.rejects(flow(),/idea_forbidden/);
+    assert.equal((await query('select company from cip_team_ideas')).rows.length,0);
+    assert.equal((await query('select name from storage.objects')).rows.length,0);
+   }
+   await as(admin);assert.equal((await flow(outside)).role,'superadm');
+  }
   await as(author);
+  if(group)assert.equal((await query('select name from storage.objects')).rows.length,1);
   assert.equal((await flow()).events[0].kind,'recebimento');
   const edit=(rev,title)=>rpc('cip_idea_edit','$1,$2,$3,$4,$5',[idea,rev,title,'Uma descrição alterada fictícia','melhoria']);
   assert.equal(await edit(0,'Título revisado'),1);
@@ -69,8 +95,9 @@ test('edits, access boundaries and the private/public workflow on PostgreSQL',{s
   await assert.rejects(record('triagem','Encaminhamento fictício'),/idea_forbidden/);
   await assert.rejects(rpc('cip_idea_review','$1,$2,$3',[idea,'validada','Gestor não decide aprovação']),/idea_invalid_transition/);
   await as(other);
-  await assert.rejects(flow(),/idea_forbidden/);
-  assert.equal((await query('select count(*)::int n from cip_idea_triage_events where idea_id=$1',[idea])).rows[0].n,0);
+  if(group){assert.equal((await flow()).role,'diretoria');assert.ok((await flow()).events.some(e=>e.kind==='parecer'&&e.internal));}
+  else await assert.rejects(flow(),/idea_forbidden/);
+  assert.equal((await query('select count(*)::int n from cip_idea_triage_events where idea_id=$1',[idea])).rows[0].n,group?1:0);
   await as(limited);
   await assert.rejects(flow(),/idea_forbidden/);
   await assert.rejects(advance('em_analise','validada','Acesso ao módulo bloqueado'),/idea_forbidden/);
@@ -93,3 +120,4 @@ test('edits, access boundaries and the private/public workflow on PostgreSQL',{s
   await assert.rejects(flow(),/permission denied/);
  }finally{await db.close();}
 });
+

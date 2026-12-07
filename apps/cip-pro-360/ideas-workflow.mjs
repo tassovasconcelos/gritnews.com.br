@@ -130,6 +130,22 @@ export function mountIdeaWorkflow({db,item,active=()=>true,onChange=()=>{},onSav
   });
   actions.append(panel);
  }
+ function showPilot(){
+  const {panel,form,feedback}=formShell('Montar um piloto e medir o resultado');
+  const prompts=[
+   ['Mudança a testar', 'O que vai mudar, em qual unidade e quem acompanha?'],
+   ['Como medir', 'Ex.: minutos por atendimento, rupturas, devoluções ou retrabalho. Compare antes e depois.'],
+   ['Próxima revisão', 'Quando a equipe retorna para decidir se ajusta, replica ou encerra o teste?'],
+  ];
+  const inputs=prompts.map(([name,hint])=>{
+   const control=create('textarea');control.required=true;control.minLength=3;control.maxLength=500;control.rows=2;control.placeholder=hint;
+   return [name,control];
+  });
+  const submit=button('Registrar plano de piloto');
+  form.append(create('p','Faça um teste pequeno, veja o resultado e só então decida se vale expandir. Este plano é um registro interno, não é uma aprovação.'),...inputs.map(([name,control])=>field(name,control)),submit,feedback);
+  save(form,submit,feedback,()=>db.rpc('cip_idea_triage_record',{p_id:item.id,p_kind:'evolucao',p_note:'Plano de piloto\n'+inputs.map(([name,control])=>name+': '+control.value.trim()).join('\n'),p_priority:null,p_category:null,p_assignee:null}));
+  actions.append(panel);
+ }
  async function load(){
   const stamp=++revision;status.textContent='Carregando linha do tempo…';actions.replaceChildren();
   try{
@@ -139,7 +155,7 @@ export function mountIdeaWorkflow({db,item,active=()=>true,onChange=()=>{},onSav
    list.replaceChildren(...(data.events||[]).map(eventLine));
    status.textContent='';
    if(data.canEdit&&data.idea)showEdit(data);
-   if(data.canReview&&!authorOnly){showProgress(data);showNotes(data);}
+   if(data.canReview&&!authorOnly){showProgress(data);showNotes(data);showPilot();}
   }catch{
    if(connected()&&stamp===revision){list.replaceChildren();status.textContent='Não foi possível carregar. Feche e abra novamente para tentar.';}
   }
@@ -147,3 +163,4 @@ export function mountIdeaWorkflow({db,item,active=()=>true,onChange=()=>{},onSav
  details.addEventListener('toggle',()=>{if(details.open)void load();else revision++;});
  return details;
 }
+
