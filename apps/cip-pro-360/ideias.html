@@ -12,18 +12,18 @@
 <p id="muse-state" role="status"></p>
 <p>Teste a chave da Meta com uma ideia fictícia. Se o teste passar, o Muse será ativado para os resumos de texto. Para substituir uma chave, entre com a nova. Nenhuma chave salva é exibida.</p>
 <p id="muse-login-needed" hidden>Para salvar, saia da Central e entre novamente. O acesso de configuração fica liberado por 10 minutos após o login.</p>
-<form id="muse-form" hidden autocomplete="off">
+<form id="muse-form" method="post" hidden autocomplete="off">
 <label>Chave de API do Muse<input id="muse-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required minlength="20" maxlength="300"></label>
 <button type="submit">Testar e ativar Muse</button>
 </form>
 <p id="muse-result" role="status" aria-live="polite"></p>
 </details>
-<form id="login" hidden><span class="idea-kicker">Acesso da equipe</span><h2>Entre na Central</h2><label>E-mail corporativo<input name="email" required type="email" autocomplete="username"></label><label>Senha<input name="password" required type="password" autocomplete="current-password"></label><button>Entrar</button> <a href="./recuperar.html">Recuperar acesso</a></form>
-<form id="change-password" hidden><h2>Crie sua nova senha</h2>
+<form id="login" method="post" hidden><span class="idea-kicker">Acesso da equipe</span><h2>Entre na Central</h2><label>E-mail corporativo<input name="email" required type="email" autocomplete="username"></label><label>Senha<input name="password" required type="password" autocomplete="current-password"></label><button>Entrar</button> <a href="./recuperar.html">Recuperar acesso</a></form>
+<form id="change-password" method="post" hidden><h2>Crie sua nova senha</h2>
 <label>Nova senha<input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
 <label>Confirme a nova senha<input name="confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></label>
 <button type="submit">Salvar nova senha</button></form>
-<form id="idea" hidden><span class="idea-kicker">Sua contribuição</span><h2 tabindex="-1">O que você quer melhorar?</h2><p class="application-help">Uma melhoria pequena já faz diferença. Conte o que você mudaria e para quem. Escreva, grave um áudio ou anexe um arquivo de até 10 MB.</p>
+<form id="idea" method="post" hidden><span class="idea-kicker">Sua contribuição</span><h2 tabindex="-1">O que você quer melhorar?</h2><p class="application-help">Uma melhoria pequena já faz diferença. Conte o que você mudaria e para quem. Escreva, grave um áudio ou anexe um arquivo de até 10 MB.</p>
 <label id="operation">Operação<select name="company" required></select></label>
 <div class="actions" aria-label="Como enviar sua ideia">
 <button id="voice-start" type="button">Gravar áudio</button>
