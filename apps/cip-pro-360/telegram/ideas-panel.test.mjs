@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import {renderIdeasPanel,ideasPanelMenu} from './ideas-panel.mjs';
 import {interpret} from './intents.mjs';
 import {callbackIntent,menu,parseUpdate} from './conversation.mjs';
-import {makeIdeaBrief,ideaBriefSource,renderIdeaAlert} from '../../../supabase/functions/cip-idea-alerts/handler.mjs';
+import {makeIdeaBrief,ideaBriefSource,extractIdeaBrief,renderIdeaAlert} from '../../../supabase/functions/cip-idea-alerts/handler.mjs';
 test('menu, filter, stats and protected links',()=>{
  assert.equal(menu().inline_keyboard.flat()[0].text,'💡 Central de Ideias');
  assert.deepEqual(interpret('/ideias pendências'),{kind:'ideas_panel',range:'pending'});
@@ -24,6 +24,8 @@ test('model sees ordinary text only, author label cannot contain email, invalid 
  assert.equal(await makeIdeaBrief(ok,cfg,fetcher),output);
  assert.equal(await makeIdeaBrief({...ok,brief_source:'Encaminhado por anexo. Material.'},cfg,fetcher),null);
  assert.equal(api,1);
+ assert.equal(extractIdeaBrief('Título da ideia\nOrganizar caixas por tipo para reduzir procura. Depois medir o tempo.'),'Organizar caixas por tipo para reduzir procura.');
+ assert.equal(extractIdeaBrief('Tratar prontuário e CPF 12345678900'),null);
  const meta={chat:'12345',protocol:'IdeiaProh-001-07122026',company:'shopping_prohospital',kind:'new'};
  assert.match(renderIdeaAlert({...meta,author_label:'Nome Fictício'}).text,/Enviada por: Nome Fictício/);
  assert.doesNotMatch(renderIdeaAlert({...meta,author_label:'foo@example.test'}).text,/example|Enviada por/);
