@@ -432,6 +432,7 @@ async function mountTeamIdeas(host,actor,scope){
   const style=document.createElement('link');style.rel='stylesheet';style.href='./ideas-dashboard.css';style.dataset.cipIdeasStyle='';document.head.append(style);
  }
  const canReview=['gestor','diretoria','superadm'].includes(profile?.role);
+ const reviewScope=canReview?[V,B]:scope; // Database policies, not this filter, authorize reads.
  const intelligence=canReview?import('./ideas-intelligence.mjs').catch(()=>null):Promise.resolve(null);
  const alerts=canReview?import('./idea-alert-settings.mjs').catch(()=>null):Promise.resolve(null);
  const root=document.createElement('section');root.className='card ideas-dashboard';host.replaceChildren(root);
@@ -443,7 +444,7 @@ async function mountTeamIdeas(host,actor,scope){
   return;
  }
  if(!root.isConnected||user?.id!==actor)return;
- root.innerHTML='<header class="ideas-header"><div><span class="ideas-eyebrow">CIP 360 · Colaboração</span><h1>Central de Ideias</h1><p>'+(canReview?'Acompanhe a fila, as decisões e o avanço de cada ideia nas operações autorizadas.':'Envie e acompanhe suas ideias.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app do colaborador</a></header><nav class="ideas-workbench-nav" aria-label="Atalhos por etapa" data-ideas-quick></nav><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="Protocolo"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
+ root.innerHTML='<header class="ideas-header"><div><span class="ideas-eyebrow">CIP 360 · Colaboração</span><h1>Central de Ideias</h1><p>'+(canReview?'Acompanhe e evolua as ideias do Varejo e do Atacado numa só fila.':'Envie e acompanhe suas ideias.')+'</p></div><a class="btn secondary" href="./ideias.html">Abrir app do colaborador</a></header><nav class="ideas-workbench-nav" aria-label="Atalhos por etapa" data-ideas-quick></nav><details class="ideas-compose"'+(canReview?'':' open')+'><summary>Enviar uma ideia</summary><form><label>Operação <select name="company"></select></label><label>Tipo <select name="category"><option value="dica">Dica</option><option value="ideia">Ideia</option><option value="melhoria">Melhoria</option><option value="oportunidade">Oportunidade</option></select></label><label>Título <input name="title" required minlength="5" maxlength="120"></label><label>Proposta e efeito esperado <textarea name="description" required minlength="15" maxlength="2500"></textarea></label><button class="btn" type="submit">Enviar contribuição</button></form></details><fieldset class="ideas-filters"><legend>Filtrar contribuições</legend><label>Protocolo <input type="search" data-protocol placeholder="Protocolo"></label><label>Empresa <select data-company></select></label><label>Mês <input type="month" data-month></label><label>Status <select data-stage></select></label><label>Ordem <select data-idea-order><option value="recent">Mais recentes</option><option value="old">Mais antigas primeiro</option></select></label><button type="button" class="btn secondary" data-ideas-clear>Limpar filtros</button></fieldset><div data-ideas-author-filter hidden></div><p role="status"></p><div data-ideas></div>';
  const form=root.querySelector('form'),status=root.querySelector('[role=status]'),list=root.querySelector('[data-ideas]');
  const company=form.elements.namedItem('company');
  for(const id of scope)company.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
@@ -465,8 +466,9 @@ async function mountTeamIdeas(host,actor,scope){
  }
  const labels={recebida:'Recebida',em_analise:'Em análise',validada:'Validada',implantada:'Implantada'};
  const filterCompany=root.querySelector('[data-company]'),month=root.querySelector('[data-month]'),stage=root.querySelector('[data-stage]');
- filterCompany.add(new Option('Todas as autorizadas',''));
- for(const option of company.options)filterCompany.add(new Option(option.text,option.value));
+ filterCompany.add(new Option(canReview?'Grupo Prohospital · todas':'Todas as autorizadas',''));
+ for(const id of reviewScope)filterCompany.add(new Option(id===V?'Varejo · Shopping Prohospital':'Atacado · Distribuidora Prohospital',id));
+ const order=root.querySelector('[data-idea-order]');
  stage.add(new Option('Todos os status',''));
  for(const [id,label] of Object.entries(labels))stage.add(new Option(label,id));
  const quick=root.querySelector('[data-ideas-quick]');
@@ -490,7 +492,7 @@ async function mountTeamIdeas(host,actor,scope){
  async function draw(){
   const tick=++loading;
   const pageSize=25;
-  let query=supabase.from('cip_team_ideas').select('*',{count:'exact'}).in('company',scope);
+  let query=supabase.from('cip_team_ideas').select('*',{count:'exact'}).in('company',reviewScope);
   if(protocolFilter.value.trim())query=query.ilike('protocol',protocolFilter.value.trim());
   if(filterCompany.value)query=query.eq('company',filterCompany.value);
   if(authorFilter)query=query.eq('author',authorFilter.id);
@@ -501,7 +503,7 @@ async function mountTeamIdeas(host,actor,scope){
    query=query.gte('created_at',month.value+'-01T00:00:00-03:00').lt('created_at',end+'T00:00:00-03:00');
   }
   const [result,stats]=await Promise.all([
-   query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1),
+   query.order('created_at',{ascending:order.value==='old'}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1),
    authorFilter?Promise.resolve({data:null}):supabase.rpc('cip_idea_dashboard',{p_company:filterCompany.value||null,p_month:month.value?month.value+'-01':null,p_stage:stage.value||null,p_protocol:protocolFilter.value.trim()||null})
   ]);
   if(!active()||tick!==loading)return;
@@ -512,6 +514,11 @@ async function mountTeamIdeas(host,actor,scope){
   const authors=ids.length?await supabase.rpc('cip_idea_author_labels',{p_ids:ids}):{data:[]};
   if(!active()||tick!==loading)return;
   const authorById=new Map((authors.data||[]).map(row=>[row.idea_id,row.author_label]));
+  if(canReview&&!authorFilter){
+   const follow=el('button','Priorizar as ideias recebidas há mais tempo');follow.type='button';follow.className='btn secondary';
+   follow.addEventListener('click',()=>{stage.value='recebida';order.value='old';stage.dispatchEvent(new Event('change'));});
+   list.append(follow);
+  }
   if(!authorFilter)list.append(el('h2','Indicadores das contribuições'));
   if(stats.data){
    const dashboard=stats.data;
@@ -561,7 +568,7 @@ async function mountTeamIdeas(host,actor,scope){
     byAuthor.addEventListener('click',()=>{
      authorFilter={id:item.author,name};page=0;protocolFilter.value='';
      const clear=el('button','Remover filtro de autor');clear.type='button';clear.className='btn secondary';
-     clear.addEventListener('click',()=>{authorFilter=null;authorChip.hidden=true;page=0;void draw();});
+     clear.addEventListener('click',()=>{order.value='recent';authorFilter=null;authorChip.hidden=true;page=0;void draw();});
      authorChip.replaceChildren(el('strong','Autor: '+authorFilter.name),clear);
      authorChip.hidden=false;clear.focus();void draw();
     });
@@ -618,9 +625,9 @@ async function mountTeamIdeas(host,actor,scope){
  }
  root.querySelector('[data-ideas-clear]').addEventListener('click',()=>{
   for(const filter of [filterCompany,month,stage,protocolFilter])filter.value='';syncQuick();
-  authorFilter=null;authorChip.hidden=true;page=0;void draw();
+  order.value='recent';authorFilter=null;authorChip.hidden=true;page=0;void draw();
  });
- for(const filter of [filterCompany,month,stage,protocolFilter])filter.addEventListener('change',()=>{page=0;void draw();});
+ for(const filter of [filterCompany,month,stage,protocolFilter,order])filter.addEventListener('change',()=>{page=0;void draw();});
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   const data=Object.fromEntries(new FormData(form)),button=form.querySelector('button');button.disabled=true;
@@ -633,3 +640,4 @@ async function mountTeamIdeas(host,actor,scope){
  });
  await draw();
 }
+
