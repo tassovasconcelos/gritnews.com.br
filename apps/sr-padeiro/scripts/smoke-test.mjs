@@ -15,4 +15,10 @@ for (const expected of ['Sr. Padeiro','srpadeiro.gritnews.com.br']) {
     process.exit(1);
   }
 }
+
+const marker = JSON.parse(fs.readFileSync('dist/build-release.json', 'utf8'));
+if (!/^[0-9a-f]{64}$/.test(marker.dependencyRevision)) {
+  throw new Error('Invalid dependency revision in the build release marker.');
+}
+
 console.log('Sr. Padeiro smoke test passed.');

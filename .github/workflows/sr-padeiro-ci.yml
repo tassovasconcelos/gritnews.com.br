@@ -55,3 +55,26 @@ jobs:
         run: pnpm --filter @gritnews/operations test
       - name: Smoke test
         run: pnpm run smoke
+
+  hostinger-npm:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/sr-padeiro
+    env:
+      VITE_SUPABASE_URL: https://pcrwtoddavpvkaxwtstc.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SRP_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_APP_URL: https://srpadeiro.gritnews.com.br
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/sr-padeiro/package-lock.json
+      - name: Install Hostinger dependency set
+        run: npm ci --no-audit --no-fund
+      - name: Block high and critical advisories
+        run: npm audit --audit-level=high
+      - name: Build and smoke-test Hostinger artifact
+        run: npm run build && npm run smoke
