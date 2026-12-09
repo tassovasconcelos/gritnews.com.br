@@ -9,11 +9,11 @@ const compiled=buildSync({entryPoints:[file],bundle:true,platform:'node',format:
 const mod=new Module(file,undefined);mod.filename=file;mod.paths=Module._nodeModulePaths(fileURLToPath(new URL('../src',import.meta.url)));mod._compile(compiled,file);
 const OperationTeam=mod.exports.default;
 const client={rpc:async()=>({data:{members:[],invites:[]},error:null})};
-test('Super Admin sees direct password creation from the operation Users screen',()=>{
+test('Super Admin sees supervised temporary password creation from the operation Users screen',()=>{
  const html=renderToStaticMarkup(React.createElement(OperationTeam,{client,tenantId:'test',supportMode:true,onChanged(){}}));
- assert.match(html,/Salvar usuário e senha/);assert.match(html,/minLength="8"/i);assert.match(html,/Gerar senha/);
+ assert.match(html,/Criar usuário e gerar senha temporária/);assert.match(html,/Confirmei a identidade/);assert.doesNotMatch(html,/Senha de acesso<input/);
 });
 test('ordinary team management keeps the permitted invitation flow',()=>{
  const html=renderToStaticMarkup(React.createElement(OperationTeam,{client,tenantId:'test',supportMode:false,onChanged(){}}));
- assert.doesNotMatch(html,/Salvar usuário e senha/);assert.match(html,/Adicionar pessoa e gerar link/);
+ assert.doesNotMatch(html,/Criar usuário e gerar senha temporária/);assert.match(html,/Adicionar pessoa e gerar link/);
 });
