@@ -16,3 +16,14 @@
 .oh-brand-preview{display:block;margin-top:.6rem;max-width:9rem;max-height:5rem;object-fit:contain}
 .oh-success{padding:.8rem;background:#edf9f3;border-radius:.65rem}
 @media(max-width:580px){.oh-onboarding header{flex-direction:column}.oh-form-grid,.oh-module-grid{grid-template-columns:1fr}}
+
+.oh-setup-steps{display:flex;flex-wrap:wrap;gap:.45rem .8rem;list-style:none;padding:0;margin:0 0 .8rem;color:#24344c}
+.oh-setup-steps a{display:inline-flex;align-items:center;min-height:2.7rem;padding:0 .75rem;border:1px solid #cbd5e1;border-radius:.55rem;background:#f8fafc}
+.oh-onboarding fieldset[id]{scroll-margin:1rem}.oh-onboarding :is(input,select){box-sizing:border-box}
+.oh-logo-fields{display:grid;gap:.35rem;min-width:0}.oh-logo-fields label{margin:0}.oh-logo-fields small{letter-spacing:0;font-weight:500}
+.oh-logo-fields input::file-selector-button{font:inherit;padding:.45rem .65rem;margin-right:.5rem;border:1px solid #bdcadd;border-radius:.35rem;background:#eff6ff;color:#20344d}
+.oh-logo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin-top:.5rem}.oh-logo-filename{min-width:0;overflow-wrap:anywhere;margin:0}
+.oh-onboarding button.oh-secondary{background:#f8fafc;color:#24344c;border:1px solid #bdcadd}
+.oh-module-grid label{box-sizing:border-box;min-height:2.75rem;padding:.5rem .7rem;border:1px solid #dbe4ef;border-radius:.5rem}
+.oh-module-grid input{margin:0;inline-size:1.1rem;block-size:1.1rem;flex:none}.oh-module-grid+small{display:block;margin-top:.5rem;letter-spacing:0}
+@media(max-width:580px){.oh-setup-actions{align-items:stretch;flex-direction:column}.oh-setup-steps{gap:.35rem}.oh-setup-steps a{padding:0 .5rem}.oh-logo-fields input{font-size:16px}}

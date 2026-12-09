@@ -1,8 +1,12 @@
 # Central GRIT: configuração e testes de novos clientes
 
-Acesse **Central GRIT → Operações dos clientes → Novo cliente** como Super Admin. Preencha nome, identificador, e-mail, telefone, endereço e, opcionalmente, CPF/CNPJ para o recibo, cor e link HTTPS da logo. No Meu Espetinho, selecione o perfil e personalize os módulos. O perfil não amplia privilégios dos papéis de gerente, caixa e atendente. A seleção aplica os controles do servidor do Meu Espetinho.
+Acesse **Central GRIT → Operações dos clientes → Novo cliente** como Super Admin.
 
-No Meu Espetinho, é possível salvar e retomar um rascunho privado. Para criar a operação, indique explicitamente uma conta de proprietário existente e com e-mail confirmado. A operação fica em implantação, sem cobrança, convite ou liberação comercial. Se o negócio já existe, use a ficha correspondente em vez de cadastrá-lo novamente. No Sr. Padeiro, o assistente reutiliza o cadastro oficial em homologação, com os módulos padrão.
+1. **Identificação:** informe o nome, confirme o identificador e preencha os dados do negócio. No Meu Espetinho, anexe a logo em PNG, JPG ou WebP (até 2 MB), confira a prévia e escolha a cor. A logo é um ativo público da marca: não anexe documentos ou dados pessoais.
+2. **Modelo e módulos:** para atender mesas, vender produtos de conveniência e produzir receitas ou kits na mesma empresa, use **Produção artesanal + conveniência + mesas**. Revise cada módulo antes de salvar. A escolha não amplia os privilégios dos papéis de gerente, caixa e atendente.
+3. **Rascunho e criação:** salve para retomar depois. Se o identificador estiver em um rascunho, abra o existente: não é preciso duplicar o cliente. Se já houver uma operação, consulte sua ficha ou use outro identificador se for realmente outro negócio.
+
+Para criar a operação, indique explicitamente uma conta de proprietário existente e com e-mail confirmado. A operação fica em implantação, sem cobrança, convite ou liberação comercial. Retomar um rascunho anterior preserva os materiais em custódia; não importa produtos automaticamente. No Sr. Padeiro, mantém-se o cadastro em homologação, com os módulos padrão.
 
 ## Testar e começar com vendas e caixa limpos
 

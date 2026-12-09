@@ -9,13 +9,18 @@ const sql=async(db,q,args=[])=>(await db.query(q,args)).rows;
 const one=async(db,q,args=[])=>(await sql(db,q,args))[0];
 const rpc=async(db,fn,a,s,v={})=>(await one(db,`select public.${fn}($1,$2,$3::jsonb) d`,[a,s,JSON.stringify(v)])).d;
 const setup={app:'meu-espetinho',name:'Empresa fictícia de teste',slug:'ficticia-implantacao',email:'owner@example.test',phone:'(85) 0000-0000',address:'Rua Teste',taxId:'',logoUrl:'https://example.test/logo.png',profile:'bar',enabled:['bar','cash','reports']};
-test('Central provisions only a confirmed owner and resets only sandbox sales and cash, restoring stock exactly',async()=>{
+async function setupFixture(){
  const db=await fixture({artisan:true});
  try{
   await db.exec(`reset role;
   alter table auth.users add email text,add email_confirmed_at timestamptz;
   update auth.users set email='owner@example.test',email_confirmed_at=now() where id='${owner}';
   insert into auth.users values('${admin}','admin@example.test',now());
+  create schema storage;
+  create table storage.objects(bucket_id text,name text,primary key(bucket_id,name));
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to authenticated;
+  grant insert on storage.objects to authenticated;
   create table admin_users(user_id uuid,active boolean,role text);insert into admin_users values('${admin}',true,'superadmin');
   create function private.ops_super() returns boolean language sql stable security definer as $$select auth.uid()='${admin}'::uuid$$;
   create or replace function private.ops_support(a text,s uuid) returns boolean language sql stable as $$select auth.uid()='${admin}'::uuid$$;
@@ -32,7 +37,15 @@ test('Central provisions only a confirmed owner and resets only sandbox sales an
   await db.exec(await source('client-onboarding-custody.sql'));
   await db.exec(await source('migrations/20261207130000_grit_client_setup.sql'));
   await db.exec(await source('migrations/20261207131000_grit_test_sales_reset.sql'));
+  await db.exec(await source('migrations/20261209152224_grit_resume_onboarding_and_logo.sql'));
   await db.exec('create trigger fiscal_items_guard before insert or update or delete on order_items for each row execute function private.guard_fiscal_items()');
+  return db;
+ }catch(err){await db.close();throw err}
+}
+
+test('Central provisions only a confirmed owner and resets only sandbox sales and cash, restoring stock exactly',async()=>{
+ const db=await setupFixture();
+ try{
   await as(db,stranger);
   await assert.rejects(rpc(db,'grit_client_setup','save',next,setup),/forbidden/);
   await assert.rejects(rpc(db,'grit_sales_test','status',next),/forbidden/);
@@ -79,5 +92,54 @@ test('Central provisions only a confirmed owner and resets only sandbox sales an
   await db.query("update tenants set setup_status='approved' where id=$1",[next]);
   await db.query("update tenants set setup_status='pending_setup' where id=$1",[next]);
   assert.equal((await rpc(db,'grit_sales_test','start',next)).eligible,false);
+ }finally{await db.close()}
+});
+
+
+test('Legacy drafts resume explicitly, preserve import custody and accept only a matching uploaded draft logo',async()=>{
+ const db=await setupFixture();
+ const held=id(70), newId=id(71), legacy='ficticia-legado', reserved=id(73);
+ const hybrid={...setup,name:'Cliente fictício legado',slug:legacy,email:'',profile:'hybrid',enabled:['production','shop','bar','cash','customers','reports'],logoUrl:''};
+ const path=`meu-espetinho/${held}/${id(72)}.png`, logo=`https://example.test/storage/v1/object/public/operation-logos/${path}`;
+ const custody=[{label:'Arquivo fictício de importação'}];
+ const placeFile=(name=path)=>db.query("insert into storage.objects values ('operation-logos',$1)",[name]);
+ try{
+  await db.query('insert into private.me_client_onboarding(id,name,slug,configuration,import_custody,created_by) values($1,$2,$3,$4,$5,$6)',
+   [held,hybrid.name,legacy,JSON.stringify({business_profile:'artisan',modules:['production','shop']}),JSON.stringify(custody),admin]);
+  await db.query('insert into private.me_client_onboarding(id,name,slug,configuration,created_by) values($1,$2,$3,$4,$5)',
+   [reserved,'Outro rascunho fictício','ficticia-reservada',JSON.stringify({origin:'independent_flow'}),admin]);
+  await as(db,admin);
+  const rows=await rpc(db,'grit_client_setup','list',null);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].id,held);
+  assert.equal(rows[0].configuration.profile,'artisan');
+  assert.deepEqual(rows[0].configuration.enabled,['production','shop']);
+  assert.equal(Object.hasOwn(rows[0],'import_custody'),false);
+  await assert.rejects(rpc(db,'grit_client_setup','save',newId,hybrid),/grit_draft_slug_exists/);
+  await assert.rejects(rpc(db,'grit_client_setup','save',newId,{...hybrid,slug:'ficticia-reservada'}),/grit_identifier_reserved/);
+  await assert.rejects(rpc(db,'grit_client_setup','save',newId,{...hybrid,slug:'teste'}),/tenant_slug_exists/);
+  await assert.rejects(placeFile(),/row-level security/);
+  await rpc(db,'grit_client_setup','save',held,hybrid);
+  await assert.rejects(rpc(db,'grit_client_setup','save',held,{...hybrid,logoUrl:logo,logoObjectPath:path}),/grit_logo_not_uploaded/);
+  await as(db,stranger);
+  await assert.rejects(placeFile(),/row-level security/);
+  await as(db,admin);
+  await assert.rejects(placeFile(`meu-espetinho/${newId}/${id(72)}.png`),/row-level security/);
+  await placeFile();
+  await rpc(db,'grit_client_setup','save',held,{...hybrid,logoUrl:logo,logoObjectPath:path,email:setup.email});
+  assert.equal((await rpc(db,'grit_client_setup','provision',held,{confirmed_email:setup.email})).customer_id,held);
+  assert.equal((await rpc(db,'grit_client_setup','list',null)).length,0);
+  await assert.rejects(placeFile(`meu-espetinho/${held}/${id(73)}.png`),/row-level security/);
+  await db.exec('reset role');
+  const draft=await one(db,'select import_custody from private.me_client_onboarding where id=$1',[held]);
+  assert.deepEqual(draft.import_custody,custody);
+  const created=await one(db,'select logo_url,setup_status from tenants where id=$1',[held]);
+  assert.equal(created.logo_url,logo); assert.equal(created.setup_status,'pending_setup');
+  const features=await one(db,'select business_profile,enabled,role_modules from private.me_operation_features where tenant_id=$1',[held]);
+  assert.equal(features.business_profile,'hybrid');
+  assert.deepEqual(features.enabled,['bar','cash','customers','production','reports','shop']);
+  assert.equal(features.role_modules.attendant.includes('production'),false);
+  assert.equal(features.role_modules.cashier.includes('production'),false);
+  assert.equal((await one(db,"select count(*)::int n from operation_audit where scope_id=$1 and action='grit_draft_saved' and details->>'logo_attached'='true'",[held])).n,1);
  }finally{await db.close()}
 });
