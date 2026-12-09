@@ -21,6 +21,11 @@ async function setupFixture(){
   alter table storage.objects enable row level security;
   grant usage on schema storage to authenticated;
   grant insert on storage.objects to authenticated;
+  create role service_role bypassrls;
+  grant usage on schema auth,private,public to service_role;
+  alter table auth.users add raw_app_meta_data jsonb default '{}';
+  create table operation_password_requirements(user_id uuid primary key,app text,scope_id uuid,reset_id uuid,required boolean,temporary_hash text,issued_at timestamptz,expires_at timestamptz,created_by uuid);
+  create table srp_members(user_id uuid);
   create table admin_users(user_id uuid,active boolean,role text);insert into admin_users values('${admin}',true,'superadmin');
   create function private.ops_super() returns boolean language sql stable security definer as $$select auth.uid()='${admin}'::uuid$$;
   create or replace function private.ops_support(a text,s uuid) returns boolean language sql stable as $$select auth.uid()='${admin}'::uuid$$;
@@ -29,15 +34,16 @@ async function setupFixture(){
   create table fiscal_settings(tenant_id uuid primary key);
   create table operation_preferences(app text,scope_id uuid,preferences jsonb,primary key(app,scope_id));
   create table operation_audit(app text,scope_id uuid,actor_id uuid,action text,details jsonb);
-  create table srp_organizations(id uuid primary key,name text,environment text,logo text,phone text);
+  create table srp_organizations(id uuid primary key,name text,environment text,logo text,phone text,owner_user_id uuid);
   create function private.srp_admin_console(a text,s uuid,v jsonb) returns jsonb language plpgsql security definer as $$begin
-   if a='create' then insert into public.srp_organizations values((v->>'request_id')::uuid,v->>'name','homologation',null,null);
+   if a='create' then insert into public.srp_organizations values((v->>'request_id')::uuid,v->>'name','homologation',null,null,null);
    else update public.srp_organizations set logo=v->>'logo_url',phone=v->>'phone' where id=s;end if;return '{}'::jsonb;end$$;
   `);
   await db.exec(await source('client-onboarding-custody.sql'));
   await db.exec(await source('migrations/20261207130000_grit_client_setup.sql'));
   await db.exec(await source('migrations/20261207131000_grit_test_sales_reset.sql'));
   await db.exec(await source('migrations/20261209152224_grit_resume_onboarding_and_logo.sql'));
+  await db.exec(await source('migrations/20261209154135_grit_supervised_owner_access.sql'));
   await db.exec('create trigger fiscal_items_guard before insert or update or delete on order_items for each row execute function private.guard_fiscal_items()');
   return db;
  }catch(err){await db.close();throw err}
@@ -141,5 +147,38 @@ test('Legacy drafts resume explicitly, preserve import custody and accept only a
   assert.equal(features.role_modules.attendant.includes('production'),false);
   assert.equal(features.role_modules.cashier.includes('production'),false);
   assert.equal((await one(db,"select count(*)::int n from operation_audit where scope_id=$1 and action='grit_draft_saved' and details->>'logo_attached'='true'",[held])).n,1);
+ }finally{await db.close()}
+});
+
+
+test('Only verified server calls can create a new owner and gated operation from the saved draft',async()=>{
+ const db=await setupFixture();
+ const hold=id(81), user=id(82), email='first-access@example.test', digest='a'.repeat(64);
+ const call=async(actor,e=email,options=[]) => (await one(db,'select public.grit_supervised_owner_access($1,$2,$3,$4,$5,$6,$7) r',[actor,hold,e,...(options.length?options:[null,null,null,null])])).r;
+ try{
+  await as(db,admin);
+  await rpc(db,'grit_client_setup','save',hold,{...setup,slug:'ficticia-primeiro-acesso',email});
+  await assert.rejects(call(admin),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  await assert.rejects(call(stranger),/forbidden/);
+  await assert.rejects(call(admin,'different@example.test'),/draft_not_ready/);
+  assert.deepEqual(await call(admin),{retry_user_id:null});
+  await db.exec('reset role');
+  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,email]);
+  await db.exec('set role service_role');
+  await assert.rejects(call(admin),/account_exists_use_link/);
+  await db.exec('reset role');
+  await db.query('update auth.users set raw_app_meta_data=$1 where id=$2',[JSON.stringify({grit_owner_draft:hold,ops_password_required:true}),user]);
+  await db.exec('set role service_role');
+  assert.deepEqual(await call(admin),{retry_user_id:user});
+  const result=await call(admin,email,[user,id(83),digest,'Identidade verificada para teste']);
+  assert.equal(result.customer_id,hold);assert.ok(result.expires_at);
+  await assert.rejects(call(admin),/draft_not_ready/);
+  await db.exec('reset role');
+  const row=await one(db,'select t.owner_user_id,t.setup_status,t.subscription_status,r.required,r.temporary_hash from tenants t join operation_password_requirements r on r.scope_id=t.id where t.id=$1',[hold]);
+  assert.deepEqual(row,{owner_user_id:user,setup_status:'pending_setup',subscription_status:'pending',required:true,temporary_hash:digest});
+  const audit=await one(db,"select details from operation_audit where scope_id=$1 and action='account_created_with_temporary_password'",[hold]);
+  assert.equal(audit.details.identity_verified_by_admin,true);
+  assert.equal(JSON.stringify(audit).includes(digest),false);
  }finally{await db.close()}
 });

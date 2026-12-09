@@ -35,10 +35,10 @@ export function accountHandler(server, { now = () => new Date(), makePassword = 
       const user = auth.data.user;
       if (Number(request.headers.get('Content-Length') || 0) > 12000) throw failure('request_too_large');
       let body; try { body = await request.json(); } catch { throw failure('invalid_json'); }
-      if (!body || !['status', 'complete', 'create', 'create_direct', 'reset'].includes(body.action)) throw failure('invalid_action');
+      if (!body || !['status', 'complete', 'create', 'create_direct', 'create_grit_owner', 'reset'].includes(body.action)) throw failure('invalid_action');
       const direct=body.action==='create_direct';
       const creating=body.action==='create'||direct;
-      if(direct){if(typeof body.password!=='string'||body.password.length<8||body.password.length>128)throw failure('password_minimum_8');body.reason='Cadastro direto pelo administrador';body.identity_verified=true;}
+      if(direct){if(body.app==='meu-espetinho')throw failure('temporary_password_required',409);if(typeof body.password!=='string'||body.password.length<8||body.password.length>128)throw failure('password_minimum_8');body.reason='Cadastro direto pelo administrador';body.identity_verified=true;}
       const current = await checked(server.from('operation_password_requirements').select('*').eq('user_id', user.id).maybeSingle());
       if (body.action === 'status') {
         const required = Boolean(current?.required || user.app_metadata?.ops_password_required);
@@ -57,6 +57,7 @@ export function accountHandler(server, { now = () => new Date(), makePassword = 
         const latest = await checked(server.from('operation_password_requirements').select('*').eq('user_id', user.id).maybeSingle());
         if (latest?.reset_id !== current.reset_id) throw failure('password_reset_changed', 409);
         await checked(server.auth.admin.updateUserById(user.id, { password: body.new_password, app_metadata: { ...user.app_metadata, ops_password_required: false } }));
+        if(current.app==='meu-espetinho') await checked(server.auth.admin.signOut(token, 'others'));
         const rows = await checked(server.from('operation_password_requirements').update({ required: false, temporary_hash: null, completed_at: now().toISOString() }).eq('user_id', user.id).eq('reset_id', current.reset_id).select('user_id'));
         if (!rows?.length) throw failure('password_reset_changed', 409);
         await checked(server.from('operation_audit').insert({ app: current.app, scope_id: current.scope_id, actor_id: user.id, action: 'temporary_password_changed', details: { reset_id: current.reset_id } }));
@@ -67,6 +68,32 @@ export function accountHandler(server, { now = () => new Date(), makePassword = 
       if (!accountRoles[body.app] || !uuid.test(body.scope_id)) throw failure('invalid_scope');
       if (body.identity_verified !== true || typeof body.reason !== 'string' || body.reason.trim().length < 5 || body.reason.length > 500) throw failure('identity_and_reason_required');
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if(body.action==='create_grit_owner'){
+        if(body.app!=='meu-espetinho'||!/^([^\s@]+)@([^\s@]+)\.[^\s@]+$/.test(email)||email.length>254
+         ||typeof body.full_name!=='string'||body.full_name.trim().length<2||body.full_name.trim().length>120)
+          throw failure('invalid_user');
+        const call=async extra=>{
+          const r=await server.rpc('grit_supervised_owner_access',{actor:user.id,draft_id:body.scope_id,e:email,...extra});
+          if(r.error){
+            const known=['forbidden','draft_not_ready','account_exists_use_link'].find(x=>r.error.message===x);
+            throw failure(known||'operation_failed',known==='forbidden'?403:known?409:503);
+          }
+          return r.data;
+        };
+        // Verify role and scope before taking a lease, and again under the lease.
+        await call({});
+        leaseEmail=email;leaseToken=crypto.randomUUID();
+        if(!await checked(server.rpc('ops_account_lease',{e:leaseEmail,k:leaseToken,done:false}))) throw failure('account_busy',409);
+        const ctx=await call({}), password=makePassword();
+        const data={password,email_confirm:true,user_metadata:{full_name:body.full_name.trim(),product:'meu-espetinho'},
+          app_metadata:{ops_password_required:true,grit_owner_draft:body.scope_id}};
+        const target=ctx.retry_user_id || (await checked(server.auth.admin.createUser({email,...data})))?.user?.id;
+        if(!target) throw failure('account_creation_unknown',503);
+        if(ctx.retry_user_id)await checked(server.auth.admin.updateUserById(target,data));
+        const output=await call({target_id:target,credential_id:crypto.randomUUID(),credential_hash:await passwordHash(password),reason:body.reason.trim()});
+        return reply(200,{ok:true,customer_id:output.customer_id,email,temporary_password:password,expires_at:output.expires_at});
+      }
+
       if (creating && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !accountRoles[body.app].includes(body.role) || typeof body.full_name !== 'string' || body.full_name.trim().length < 2 || body.full_name.length > 120)) throw failure('invalid_user');
       if (body.action === 'reset' && (!uuid.test(body.user_id) || body.global_reset_ack !== true)) throw failure('reset_confirmation_required');
       const context = await checked(server.rpc('ops_account_context', { actor: user.id, a: body.app, s: body.scope_id, e: email || null, uid: body.user_id || null }));

@@ -6,7 +6,7 @@ Acesse **Central GRIT → Operações dos clientes → Novo cliente** como Super
 2. **Modelo e módulos:** para atender mesas, vender produtos de conveniência e produzir receitas ou kits na mesma empresa, use **Produção artesanal + conveniência + mesas**. Revise cada módulo antes de salvar. A escolha não amplia os privilégios dos papéis de gerente, caixa e atendente.
 3. **Rascunho e criação:** salve para retomar depois. Se o identificador estiver em um rascunho, abra o existente: não é preciso duplicar o cliente. Se já houver uma operação, consulte sua ficha ou use outro identificador se for realmente outro negócio.
 
-Para criar a operação, indique explicitamente uma conta de proprietário existente e com e-mail confirmado. A operação fica em implantação, sem cobrança, convite ou liberação comercial. Retomar um rascunho anterior preserva os materiais em custódia; não importa produtos automaticamente. No Sr. Padeiro, mantém-se o cadastro em homologação, com os módulos padrão.
+Para criar a operação, vincule uma conta de proprietário já confirmada ou use **Criar proprietário e gerar acesso**. O Super Admin verifica a identidade e registra o motivo. O resumo contém link, e-mail e senha temporária para entrega privada. A senha vale até 24 horas, só aparece nessa emissão e deve ser trocada antes de acessar os dados. A ficha do cliente também permite criar gerente, caixa e atendente com o mesmo fluxo de primeiro acesso. A operação fica em implantação, sem cobrança, convite ou liberação comercial. Retomar um rascunho anterior preserva os materiais em custódia; não importa produtos automaticamente. No Sr. Padeiro, mantém-se o cadastro em homologação, com os módulos padrão.
 
 ## Testar e começar com vendas e caixa limpos
 
@@ -16,4 +16,4 @@ Para criar a operação, indique explicitamente uma conta de proprietário exist
 4. Feche outras abas de teste. Atualize a prévia, confira a empresa e os totais e digite `ZERAR TESTES`. A operação remove só as vendas e o caixa dessa implantação, preserva dados de cadastro, marca, fichas, usuários, produtos e restaura o saldo anterior ao teste.
 5. A liberação comercial continua sendo uma ação separada. Depois de liberado, o cliente nunca mais é elegível para essa limpeza, mesmo se voltar a um status pendente.
 
-As duas migrações precisam estar aplicadas antes de publicar a interface. As alterações do teste são auditadas e o reset é transacional. Não executar o fluxo sobre empresas antigas nem com pagamentos, emissão fiscal ou dados reais.
+A migração de cada recurso e a função de contas devem estar publicadas antes de liberar a interface. As alterações do teste são auditadas e o reset é transacional. Não executar o fluxo sobre empresas antigas nem com pagamentos, emissão fiscal ou dados reais.

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {OperationApp} from './SettingsPanel';
 import {operationPlatforms} from './supportNavigation';
 import {withOperationDeadline} from './request';
+import {createGritOwner,NewOwnerAccess,ownerAccessError,TemporaryOwnerAccess,type IssuedOwnerAccess} from './NewOwnerAccess';
 import {inspectOnboardingLogo,ONBOARDING_LOGO_ACCEPT,storedOnboardingLogoUrl} from './onboardingLogo';
 
 const labels={bar:'Mesas e comandas',production:'Produção e fichas técnicas',shop:'Loja / PDV',cash:'Caixa',customers:'Clientes',reports:'Relatórios'};
@@ -39,6 +40,7 @@ function friendly(err:unknown){
 export function NewOperationClient({client,currentApp,onCreated,onClose}:{client:any;currentApp:OperationApp;onCreated:()=>void;onClose:()=>void}){
  const [form,setForm]=useState(()=>empty(currentApp)),[drafts,setDrafts]=useState<Draft[]>([]),[draftError,setDraftError]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState(''),[saved,setSaved]=useState(false),[confirm,setConfirm]=useState(false),[result,setResult]=useState<Receipt>();
+ const [ownerForm,setOwnerForm]=useState(false),[ownerError,setOwnerError]=useState(''),[ownerAccess,setOwnerAccess]=useState<IssuedOwnerAccess|null>(null),[credentialClosed,setCredentialClosed]=useState(false);
  const [logo,setLogo]=useState<SelectedLogo|null>(null),[logoPreview,setLogoPreview]=useState(''),[logoChecking,setLogoChecking]=useState(false),[logoDecoded,setLogoDecoded]=useState(false);
  const [badLogo,setBadLogo]=useState(false),[logoError,setLogoError]=useState(''),[conflictSlug,setConflictSlug]=useState('');
  const id=useRef<string|null>(null),locking=useRef(false),selection=useRef(0),uploaded=useRef<CachedUpload|null>(null);
@@ -47,13 +49,26 @@ export function NewOperationClient({client,currentApp,onCreated,onClose}:{client
  const load=()=>setup<Draft[]>(client,'list').then(rows=>{setDrafts(rows);setDraftError(false)}).catch(()=>setDraftError(true));
  useEffect(()=>{void load()},[client]);
  useEffect(()=>{
+  if(!ownerAccess)return;
+  const timer=setTimeout(clearOwnerAccess,Math.max(0,ownerAccess.displayUntil-Date.now()));
+  const checkDeadline=()=>{if(Date.now()>=ownerAccess.displayUntil)clearOwnerAccess()};
+  if(typeof document!=='undefined')document.addEventListener('visibilitychange',checkDeadline);
+  if(typeof window!=='undefined')window.addEventListener('pagehide',clearOwnerAccess);
+  return()=>{
+   clearTimeout(timer);
+   if(typeof document!=='undefined')document.removeEventListener('visibilitychange',checkDeadline);
+   if(typeof window!=='undefined')window.removeEventListener('pagehide',clearOwnerAccess);
+  };
+ },[ownerAccess]);
+ useEffect(()=>{
   if(!logo){setLogoPreview('');return}
   const preview=URL.createObjectURL(logo.file);
   setLogoPreview(preview);
   return()=>URL.revokeObjectURL(preview);
  },[logo]);
 
- function dirty(){setSaved(false);setConfirm(false);setStatus('')}
+ function dirty(){setSaved(false);setConfirm(false);setStatus('');setOwnerForm(false);setOwnerError('')}
+ function clearOwnerAccess(){setOwnerAccess(null);setCredentialClosed(true)}
  function change<K extends keyof typeof form>(k:K,value:(typeof form)[K]){
   setForm(f=>({...f,[k]:value}));dirty();
   if(k==='slug')setConflictSlug('');
@@ -63,7 +78,7 @@ export function NewOperationClient({client,currentApp,onCreated,onClose}:{client
   if(fileInput.current)fileInput.current.value='';
  }
  function reset(app:OperationApp){
-  id.current=null;clearAttachment();setForm(empty(app));setSaved(false);setConfirm(false);setResult(undefined);setStatus('');setError('');setConflictSlug('');
+  id.current=null;clearAttachment();setOwnerForm(false);setOwnerError('');setOwnerAccess(null);setCredentialClosed(false);setForm(empty(app));setSaved(false);setConfirm(false);setResult(undefined);setStatus('');setError('');setConflictSlug('');
  }
  function open(d:Draft){
   reset('meu-espetinho');id.current=d.id;
@@ -132,14 +147,25 @@ export function NewOperationClient({client,currentApp,onCreated,onClose}:{client
    setResult(output);onCreated();void load();
   }catch(e){setError(friendly(e))}finally{locking.current=false;setBusy(false)}
  }
+ async function createOwner(identity:{fullName:string;reason:string;verified:boolean}){
+  if(locking.current||form.app!=='meu-espetinho'||!saved||!id.current||!form.email.trim()||logo||logoChecking)return;
+  locking.current=true;setBusy(true);setOwnerError('');setError('');
+  try{
+   const access=await createGritOwner(client,id.current,form.email,identity);
+   setOwnerAccess(access);setCredentialClosed(false);setOwnerForm(false);
+   setResult({app:'meu-espetinho',id:id.current,customer_id:access.customerId});onCreated();void load();
+  }catch(e){setOwnerError(ownerAccessError(e))}finally{locking.current=false;setBusy(false)}
+ }
  const visibleLogo=logo?logoPreview:storedOnboardingLogoUrl(form.logoUrl);
  const processing=busy||logoChecking;
  return <section className="oh-onboarding" id="novo-cliente" aria-labelledby="oh-new-heading">
-  <header><div><small>IMPLANTAÇÃO</small><h2 id="oh-new-heading">Novo cliente</h2><p>Configure o negócio antes de liberar o acesso. Este cadastro não gera cobrança nem dispara convite.</p></div><button type="button" onClick={onClose} disabled={processing}>Fechar cadastro</button></header>
+  <header><div><small>IMPLANTAÇÃO</small><h2 id="oh-new-heading">Novo cliente</h2><p>Configure o negócio antes de liberar o acesso. Este cadastro não gera cobrança nem dispara convite.</p></div><button type="button" onClick={()=>{clearOwnerAccess();onClose()}} disabled={processing}>Fechar cadastro</button></header>
   {!!drafts.length&&<label>Retomar rascunho<select value="" disabled={processing} onChange={e=>{const d=drafts.find(row=>row.id===e.target.value);if(d)open(d)}}>
    <option value="">Selecione um cadastro pendente</option>{drafts.map(d=><option key={d.id} value={d.id}>{d.name} · {d.slug}</option>)}</select></label>}
   {draftError&&<p>Rascunhos indisponíveis no momento.</p>}
-  {result?<div className="oh-success" role="status"><h3>{form.name} cadastrado</h3><p>{result.app==='sr-padeiro'?'O cliente está em homologação.':'Operação criada em implantação. A liberação comercial continua separada.'}</p>
+  {result?<div className="oh-success"><div role="status"><h3>{form.name} cadastrado</h3><p>{result.app==='sr-padeiro'?'O cliente está em homologação.':'Operação criada em implantação. A liberação comercial continua separada.'}</p></div>
+   {ownerAccess&&<TemporaryOwnerAccess access={ownerAccess} onClear={clearOwnerAccess}/>}
+   {credentialClosed&&<p role="status">A senha temporária não está mais visível. Se precisar de outra, use a gestão de acessos.</p>}
    <a href={`${operationPlatforms[result.app].origin}/admin?client=${encodeURIComponent(result.customer_id||'')}`}>Abrir ficha do cliente</a> · <button type="button" onClick={()=>reset(currentApp)}>Cadastrar outro</button>
   </div>:<>
   {form.app==='meu-espetinho'&&<nav aria-label="Etapas do cadastro"><ol className="oh-setup-steps"><li><a href="#oh-step-business">1. Negócio</a></li><li><a href="#oh-step-brand">2. Marca</a></li><li><a href="#oh-step-modules">3. Módulos e acesso</a></li></ol></nav>}
@@ -175,9 +201,12 @@ export function NewOperationClient({client,currentApp,onCreated,onClose}:{client
    {form.app==='meu-espetinho'&&saved&&(form.email.trim()?<>
     <label><input type="checkbox" checked={confirm} disabled={processing} onChange={e=>setConfirm(e.target.checked)}/> Confirmo que {form.email} é a conta do proprietário.</label>
     <button type="button" disabled={processing||!confirm} onClick={()=>void provision()}>Criar operação em implantação</button>
+    <button type="button" className="oh-secondary" disabled={processing} aria-expanded={ownerForm} aria-controls={ownerForm?'oh-new-owner-access':undefined} onClick={()=>{setOwnerForm(v=>!v);setOwnerError('')}}>Criar proprietário e gerar acesso</button>
    </>:<p>Informe e salve o e-mail do proprietário para criar a operação.</p>)}</div>
    {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="oh-error">{error}</p>}
    {resume&&<div className="oh-setup-actions"><button type="button" disabled={processing} onClick={()=>open(resume)}>Retomar rascunho de {resume.name}</button></div>}
-  </form></>}
+  </form>
+  {ownerForm&&form.app==='meu-espetinho'&&saved&&form.email.trim()&&<NewOwnerAccess email={form.email} busy={processing} error={ownerError} onCreate={createOwner} onCancel={()=>{setOwnerForm(false);setOwnerError('')}}/>}
+  </>}
  </section>;
 }

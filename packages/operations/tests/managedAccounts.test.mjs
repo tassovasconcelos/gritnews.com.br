@@ -61,10 +61,10 @@ test('temporary passwords have independent cryptographic randomness',()=>{
  const values=Array.from({length:100},()=>temporaryPassword());assert.equal(new Set(values).size,100);assert.ok(values.every(v=>v.length>=32&&v.startsWith('Aa9!')));
 });
 
-test('direct passwords: eight characters are accepted for owner, manager and waiter without a change gate',async()=>{
- for(const role of ['owner','manager','attendant']){
+test('direct passwords: Sr. Padeiro direct passwords remain allowed for owner, manager and stockist without a change gate',async()=>{
+ for(const role of ['owner','manager','stockist']){
   const m=mock();const password='Test123!';
-  const r=await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role,password});
+  const r=await m.invoke({action:'create_direct',app:'sr-padeiro',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role,password});
   assert.equal(r.status,200);assert.equal(r.body.direct,true);assert.equal(m.authWrites[0].password,password);assert.equal(m.authWrites[0].email_confirm,true);
   assert.equal(m.reqs.get(member).required,false);assert.equal(m.reqs.get(member).temporary_hash,null);
   assert.equal(m.authWrites.at(-1).app_metadata.ops_password_required,false);
@@ -73,14 +73,14 @@ test('direct passwords: eight characters are accepted for owner, manager and wai
 });
 test('direct passwords: invalid credentials, existing users and protected accounts never change Auth',async()=>{
  for(const password of ['', '1234567', 'a'.repeat(129),null]){
-  const m=mock();assert.equal((await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'attendant',password})).status,400);assert.equal(m.authWrites.length,0);
+  const m=mock();assert.equal((await m.invoke({action:'create_direct',app:'sr-padeiro',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'stockist',password})).status,400);assert.equal(m.authWrites.length,0);
  }
  const m=mock({context:{user_id:member,protected:false}});
- assert.equal((await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'attendant',password:'Test123!'})).status,409);assert.equal(m.authWrites.length,0);
+ assert.equal((await m.invoke({action:'create_direct',app:'sr-padeiro',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'stockist',password:'Test123!'})).status,409);assert.equal(m.authWrites.length,0);
 });
 test('direct passwords: membership failure leaves the new account blocked',async()=>{
  const m=mock();const rpc=m.server.rpc;m.server.rpc=async(name,args)=>name==='ops_account_bind_audit'?{error:new Error('bind failed')}:rpc(name,args);
- const r=await m.invoke({action:'create_direct',app:'meu-espetinho',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'attendant',password:'Test123!'});
+ const r=await m.invoke({action:'create_direct',app:'sr-padeiro',scope_id:scope,email:'person@example.invalid',full_name:'Test User',role:'stockist',password:'Test123!'});
  assert.equal(r.status,503);assert.equal(m.reqs.get(member).required,true);assert.equal(m.authWrites.length,1);assert.equal(m.authWrites[0].app_metadata.ops_password_required,true);
 });
 
@@ -158,4 +158,31 @@ test('database: support indicators use real periods and only a Super Admin can s
   await db.query(`select public.ops_success_plan_save('meu-espetinho','${scope}',1000,'Treinar caixa','Responsável',current_date)`);
   const updated=(await db.query(`select public.ops_client_success('meu-espetinho','${scope}') r`)).rows[0].r;assert.equal(updated.plan.revenue_goal,1000);assert.equal(updated.plan.next_action,'Treinar caixa');
  }finally{await db.close();}
+});
+
+test('supervised owner validates identity and draft before creating a gated auth account',async()=>{
+ const body={...base,app:'meu-espetinho',action:'create_grit_owner',email:'new-owner@example.invalid',full_name:'Proprietário teste'};
+ const m=mock();const seen=[];const rpc=m.server.rpc;
+ m.server.rpc=async(name,args)=>{
+  if(name!=='grit_supervised_owner_access')return rpc(name,args);
+  seen.push(args);
+  return {data:args.target_id?{customer_id:scope,expires_at:'2026-10-30T20:00:00Z'}:{retry_user_id:null}};
+ };
+ assert.equal((await m.invoke({...body,identity_verified:false})).status,400);
+ assert.equal(m.authWrites.length,0);
+ const r=await m.invoke(body);
+ assert.equal(r.status,200);assert.equal(r.body.customer_id,scope);assert.equal(r.body.temporary_password,fixturePassword);
+ assert.equal(m.authWrites[0].app_metadata.grit_owner_draft,scope);
+ assert.equal(m.authWrites[0].app_metadata.ops_password_required,true);assert.equal(m.authWrites[0].user_metadata.business_name,undefined);
+ assert.equal(seen.length,3);assert.equal(seen[2].credential_hash,await passwordHash(fixturePassword));
+ assert.equal(JSON.stringify(seen).includes(fixturePassword),false);
+ const blocked=mock();blocked.server.rpc=async()=>({error:{message:'forbidden'}});
+ assert.equal((await blocked.invoke(body)).status,403);assert.equal(blocked.authWrites.length,0);
+});
+
+
+test('the old direct-password action cannot bypass temporary access on Meu Espetinho',async()=>{
+ const m=mock();
+ const r=await m.invoke({...base,app:'meu-espetinho',action:'create_direct',email:'test-owner@example.invalid',full_name:'Teste',role:'owner',password:'Test123!'});
+ assert.equal(r.status,409);assert.equal(r.body.error,'temporary_password_required');assert.equal(m.authWrites.length,0);
 });
