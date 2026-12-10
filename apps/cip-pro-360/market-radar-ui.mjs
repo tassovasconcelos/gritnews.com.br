@@ -50,6 +50,46 @@ export function mountMarketRadar(root,{db,companies,onDispose,pick}){
  function inputEvent(e){if(e.target.matches('[data-market-scenario-price]'))updateScenario();}
  root.addEventListener('input',inputEvent);root.addEventListener('click',click);root.addEventListener('submit',submit);root.addEventListener('change',change);onDispose(()=>{alive=false;epoch++;productsEpoch++;root.removeEventListener('input',inputEvent);root.removeEventListener('click',click);root.removeEventListener('submit',submit);root.removeEventListener('change',change);});
  import('./faro-hourly-ui.mjs').then(m=>{if(alive&&root.isConnected)m.mountFaroHourly($('[data-faro-hourly]'),{db,companyElement:company,onDispose,onPick:(sku,store)=>{if(sku)openEvidence(sku,store);}});}).catch(()=>{if(alive)$('[data-faro-hourly]').textContent='Painel horário indisponível; a pesquisa manual continua disponível.';});
+ const attachmentPanel=document.createElement('section');
+ attachmentPanel.className='market-panel';
+ attachmentPanel.innerHTML=`<details><summary>Anexar evidência do concorrente</summary>
+  <form data-market-attachment-form>
+   <label>Arquivo de evidência <input name="evidence" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.csv,.xlsx" required></label>
+   <button type="submit">Salvar anexo</button>
+  </form>
+  <p data-market-attachment-status role="status">Imagens, PDF ou planilhas de até 10 MB.</p>
+ </details>`;
+ $('[data-market-watch]').before(attachmentPanel);
+ attachmentPanel.querySelector('form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,input=form.elements.evidence,file=input.files?.[0],scope=company.value;
+  const status=attachmentPanel.querySelector('[data-market-attachment-status]');
+  if(!file||!file.size||file.size>10485760){status.textContent='Selecione um arquivo válido de até 10 MB.';return;}
+  const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf',csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+  const extension=file.name.split('.').at(-1)?.toLowerCase();
+  if(!Object.hasOwn(types,extension)){status.textContent='Formato não suportado.';return;}
+  const submit=form.querySelector('button');
+  submit.disabled=true;
+  status.textContent='Salvando o anexo na operação selecionada…';
+  try{
+   const {data:{user}={}}=await db.auth.getUser();
+   if(!alive||!root.isConnected||company.value!==scope)return;
+   if(!user)throw Error('session');
+   const path=scope+'/'+user.id+'/'+crypto.randomUUID()+'.'+extension;
+   const {error}=await db.storage.from('cip-market-evidence').upload(path,file,{contentType:types[extension],upsert:false});
+   if(error)throw error;
+   if(alive&&root.isConnected&&company.value===scope){
+    form.reset();
+    status.textContent='Anexo privado salvo. Código da evidência: '+path.split('/').at(-1)+'.';
+   }
+  }catch{
+   if(alive&&root.isConnected&&company.value===scope)status.textContent='Não foi possível salvar. Confira sua permissão e tente novamente.';
+  }finally{submit.disabled=false;}
+ });
+ company.addEventListener('change',()=>{
+  attachmentPanel.querySelector('form').reset();
+  attachmentPanel.querySelector('[data-market-attachment-status]').textContent='Imagens, PDF ou planilhas de até 10 MB.';
+ });
  import('./market-watch-ui.mjs').then(m=>{if(alive&&root.isConnected)m.mountMarketWatch($('[data-market-watch]'),{db,companyElement:company,onDispose});}).catch(()=>{if(alive)$('[data-market-watch]').textContent='Fontes de marcas indisponíveis.';});
  import('./market-directory-ui.mjs').then(m=>{if(alive&&root.isConnected)m.mountMarketDirectory($('[data-market-directory]'),{db,companyElement:company,onDispose,onSource:d=>{if(!selected){note('Selecione um produto da nossa base antes de preparar a pesquisa nesta fonte.');return;}const f=$('[data-market-research]');f.querySelectorAll('input[name=domains]').forEach(x=>x.checked=false);f.elements.custom_domains.value=d.domain;f.elements.state.value=d.state??'';f.elements.city.value=d.city??'';f.elements.consent.checked=false;f.scrollIntoView({block:'start'});note('Fonte e praça preenchidas. Confira o produto e autorize a pesquisa manual somente se necessário; o rodízio automático continua separado.');}});}).catch(()=>{if(alive)$('[data-market-directory]').textContent='Diretório regional indisponível.';});
  history();if(pick?.sku&&pick?.store&&pick.company===company.value){$('[data-market-products]').elements.query.value=pick.sku;$('[data-market-products]').elements.store.value=pick.store;openEvidence(pick.sku,pick.store);}
