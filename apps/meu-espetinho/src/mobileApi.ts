@@ -34,6 +34,10 @@ Object.assign(errors,{
  invalid_destination_table:'Informe o número ou nome da mesa de destino.',
  order_table_changed:'A mesa desta conta mudou em outro dispositivo. Confira o salão e tente novamente.',
  order_not_table:'Este atendimento não está vinculado a uma mesa.',
+ account_has_payments:'Esta conta tem recebimento registrado. Confira os pagamentos antes de cancelar.',
+ invalid_account_label:'Informe um nome válido para a comanda. Para mudar uma mesa, use Trocar mesa.',
+ order_label_changed:'O nome da conta mudou em outro dispositivo. Confira o salão e tente novamente.',
+ product_not_found:'O produto saiu do cardápio. Escolha outro produto.',
  item_not_found:'Este item já foi removido. Confira o pedido atualizado.',
 });
 export function mobileError(e:unknown){const m=String((e as {message?:string})?.message||'');return Object.entries(errors).find(([k])=>m.includes(k))?.[1]||'Não foi possível confirmar. Atualize os dados e confira antes de repetir.';}
@@ -41,4 +45,10 @@ export async function mobileCall<T>(client:any,action:string,scope:string,payloa
  if(!client)throw new Error('offline');
  const r:any=await withOperationDeadline(client.rpc('me_mobile',{a:action,s:scope,v:payload}));if(r.error)throw r.error;return r.data as T;
 }
-export async function mobileChangeItem(client:any,scope:string,order:string,product:string,delta:number,requestId:string){const r=await mobileCall<{ok:boolean}>(client,'item',scope,{order_id:order,product_id:product,delta,request_id:requestId});if(!r?.ok)throw new Error('not_saved');return r;}
+export function itemRequestRejected(error:unknown){
+ const failure=error as {code?:string;message?:string}|null;
+ if(/^(P0001|42501|22\d{3}|23\d{3})$/.test(failure?.code||''))return true;
+ const message=String(failure?.message||'');
+ return /closing_requested|order_not_open|product_unavailable|product_not_found|forbidden|cover_waived_for_order|operation_module_unavailable|product_price_changed_refresh_required|item_request_conflict|item_correction_required|invalid_item_request/.test(message);
+}
+export async function mobileChangeItem(client:any,scope:string,order:string,product:string,delta:number,requestId:string){const r=await mobileCall<{ok:boolean;items?:MobileItem[]}>(client,'item',scope,{order_id:order,product_id:product,delta,request_id:requestId});if(!r?.ok)throw new Error('not_saved');return r;}

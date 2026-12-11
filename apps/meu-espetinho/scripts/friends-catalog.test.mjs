@@ -51,3 +51,45 @@ test('Moving an open table preserves the order, items and receipts and rejects c
   await db.close();
  }
 });
+
+test('Management can rename and cancel an unpaid account while preserving its items and releasing the table', async () => {
+ const db = await fixture({artisan:true});
+ const accountChange = (id, expected, name, reason, scope = tenant) =>
+  db.query('select me_change_open_account($1,$2,$3,$4,$5) result', [scope,id,expected,name,reason]);
+ const open = (kind, label, key) => db.query("select me_mobile('open',$1,$2::jsonb)", [
+  tenant, JSON.stringify({id:id(key),kind,label}),
+ ]);
+
+ try {
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../supabase/migrations/20261211225600_meu_espetinho_move_open_table.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261211231756_meu_espetinho_open_account_changes.sql', import.meta.url), 'utf8'));
+  await as(db,waiter);
+  await change(db);
+  await assert.rejects(accountChange(order,'Mesa 1',null,'Abertura incorreta'),/forbidden/);
+  await as(db,owner);
+  await assert.rejects(accountChange(order,'Mesa 1',null,'Abertura incorreta',other),/forbidden/);
+  await open('free','Balcão',200);
+  await assert.rejects(accountChange(id(200),'Nome antigo','Balcão 2',null),/order_label_changed/);
+  assert.equal((await accountChange(id(200),'Comanda Balcão','Balcão 2',null)).rows[0].result,'Balcão 2');
+  await assert.rejects(accountChange(order,'Mesa 1',null,'x'),/adjustment_reason_required/);
+  await db.query("select me_account('partial',$1,$2::jsonb)", [
+   tenant, JSON.stringify({order_id:order,request_id:id(201),amount:5,method:'pix',expected_remaining:11}),
+  ]);
+  await assert.rejects(accountChange(order,'Mesa 1',null,'Abertura incorreta'),/account_has_payments/);
+  await open('table','9',202);
+  await db.query('select me_order_item($1,$2,$3,1)',[tenant,id(202),product]);
+  assert.equal((await accountChange(id(202),'Mesa 9',null,'Abertura incorreta')).rows[0].result,'cancelled');
+  await accountChange(id(202),'Mesa 9',null,'Abertura incorreta');
+  await open('table','9',203);
+  await assert.rejects(db.query('select me_order_item($1,$2,$3,1)',[tenant,id(202),product]),/order_not_open/);
+  const state = (await db.query("select me_mobile('state',$1) data",[tenant])).rows[0].data;
+  assert.ok(!state.orders.some(row=>row.id===id(202)));
+  assert.ok(state.orders.some(row=>row.id===id(203)));
+  await db.exec('reset role');
+  assert.equal((await db.query('select count(*) n from order_items where order_id=$1',[id(202)])).rows[0].n,1);
+  assert.equal((await db.query("select count(*) n from audit_logs where action='order_cancelled' and entity_id=$1",[id(202)])).rows[0].n,1);
+ } finally {
+  await db.close();
+ }
+});

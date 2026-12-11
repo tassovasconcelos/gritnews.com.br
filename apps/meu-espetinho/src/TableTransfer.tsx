@@ -1,4 +1,5 @@
 import {useState, type FormEvent} from 'react';
+import {withOperationDeadline} from '@gritnews/operations';
 
 export async function moveOrderTable(
   client: {rpc: (name: 'me_move_open_table', args: {
@@ -12,12 +13,12 @@ export async function moveOrderTable(
   destination: string,
 ): Promise<string> {
   if (!client) throw new Error('offline');
-  const {data, error} = await client.rpc('me_move_open_table', {
+  const {data, error} = await withOperationDeadline(client.rpc('me_move_open_table', {
     scope_id: scope,
     order_id: order.id,
     expected_label: order.label,
     destination,
-  });
+  }));
   if (error) throw error;
   if (typeof data !== 'string') throw new Error('table_not_saved');
   return data;
