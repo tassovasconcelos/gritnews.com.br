@@ -41,10 +41,15 @@ test('several tables, accounts and customers stay open together with independent
  for(const [n,kind,label] of [[701,'table','02'],[702,'free','Balcão'],[703,'free','Cliente Teste']]){await db.query("select me_mobile('open',$1,$2)",[tenant,{id:id(n),kind,label,customer_id:n===703?c:null}]);await change(db,1,product,tenant,id(n));}
  await change(db,1,product,tenant,id(702));const d=(await db.query("select me_mobile('state',$1) d",[tenant])).rows[0].d;assert.equal(d.orders.length,4);assert.equal(d.orders.find(o=>o.id===id(701)).items[0].qty,1);assert.equal(d.orders.find(o=>o.id===id(702)).items[0].qty,2);assert.equal((await call(db,'quote',{order_id:id(702)})).total,24.2);
 }finally{await db.close()}});
-test('receipt text, printable HTML and image lines include the service or its management waiver',async()=>{
+test('receipt text, printable HTML and image lines show only a charged service fee',async()=>{
  const source=await readFile(new URL('../../../packages/operations/src/receipt.ts',import.meta.url),'utf8');
  const js=ts.transpile(source,{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ES2020});const api=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
  const data={label:'Mesa 1',date:'2026-12-02T12:00:00Z',items:[{name:'Carne',quantity:2,unitPrice:11}],total:24.2,payment:'PIX',servicePercent:10,serviceFee:2.2};
  const lines=api.receiptLines(data,api.defaultPreferences).join('\n');assert.match(lines,/Consumo:.*22,00/);assert.match(lines,/Serviço \(10%\):.*2,20/);assert.match(lines,/TOTAL:.*24,20/);
- assert.match(api.renderReceipt({...data,total:22,serviceFee:0,serviceWaived:true},api.defaultPreferences),/dispensado pela gestão/);
+ for (const fields of [{serviceWaived:true,serviceFee:0},{serviceWaived:true,serviceFee:2.2},{serviceFee:0},{servicePercent:0,serviceFee:0}]) {
+   const html=api.renderReceipt({...data,...fields,total:22},api.defaultPreferences);
+   assert.doesNotMatch(html,/Serviço \(|dispensado pela gestão/);
+   assert.match(html,/TOTAL:.*22,00/);
+ }
+ assert.match(api.renderReceipt(data,api.defaultPreferences),/Serviço \(10%\):.*2,20/);
 });
