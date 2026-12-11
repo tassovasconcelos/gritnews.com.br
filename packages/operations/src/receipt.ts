@@ -85,7 +85,9 @@ export function receiptLines(d: ReceiptData, p: ReceiptPreferences): string[] {
     "",
     ...(d.servicePercent != null ? [`Consumo: ${currency(d.items.reduce((sum,i)=>sum+i.quantity*i.unitPrice,0))}`] : []),
     ...(d.discount ? [`Desconto: ${currency(d.discount)}`] : []),
-    ...(d.servicePercent != null ? [`Serviço (${d.servicePercent}%): ${d.serviceWaived?"dispensado pela gestão":currency(Number(d.serviceFee)||0)}`] : []),
+    ...(!d.serviceWaived && d.servicePercent != null && Number(d.serviceFee) > 0
+      ? [`Serviço (${d.servicePercent}%): ${currency(Number(d.serviceFee))}`]
+      : []),
     `TOTAL: ${currency(d.total)}`,
     `Pagamento: ${d.payment}`,
     ...(d.status ? [d.status] : []),
